@@ -5,7 +5,7 @@ ARG BASE_IMAGE=quay.io/aipcc/base-images/agentic/pi:${BASE_TAG}
 # renovate: datasource=github-releases depName=opendatahub-io/productization-skills
 ARG SKILLS_REF=v0.9.1
 # renovate: datasource=github-releases depName=rtk-ai/rtk
-ARG RTK_VERSION=v1.2.1
+ARG RTK_VERSION=v1.3.0
 
 # ── Skills builder ────────────────────────────────────────────────────────────
 # Clones productization-skills and installs tool CLIs (gh, glab, kubectl, etc.)
@@ -88,7 +88,7 @@ ARG VERSION=0.1.0
 ARG NAME=nous
 ARG SUMMARY="Minimal pi harness with EnMaaS integration"
 # renovate: datasource=npm depName=@alibaba-group/open-code-review
-ARG OPEN_CODE_REVIEW_VERSION=1.14.4
+ARG OPEN_CODE_REVIEW_VERSION=1.14.5
 
 LABEL io.openshell.sandbox.harness="pi" \
       io.openshell.harness.version="${VERSION}" \
