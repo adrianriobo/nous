@@ -66,6 +66,15 @@ fileExistenceTests:
     shouldExist: true
 
 fileContentTests:
+  # The base image launcher satisfies file existence. Check the content, so a
+  # moved pi install root fails here and not in the runtime tests.
+  - name: "pi wrapper sources the credentials file"
+    path: "/usr/local/sbin/pi"
+    expectedContents:
+      - ".pi-creds.env"
+      - "exec node"
+      - "bundle/cli.js"
+
   - name: "entrypoint handles interactive and passthrough modes"
     path: "/usr/local/bin/entrypoint.sh"
     expectedContents:
