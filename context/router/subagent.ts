@@ -5,6 +5,13 @@ import { existsSync } from "node:fs";
 import { MODEL_IDS, PROVIDER_ID } from "./enmaas.ts";
 
 type Role = "scout" | "reviewer" | "advanced-reviewer" | "wiki-researcher" | "slack-researcher";
+
+// The pi base image installs the CLI under /opt/pi in earlier builds and under
+// /usr/local/lib/pi from the pi:1.7.0 rebuild on. Keep both roots.
+const PI_BUNDLE_CANDIDATES = [
+  "/opt/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+  "/usr/local/lib/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+];
 const ROLES: Record<Role, { model: string; paid: boolean; prompt: string; tools: string }> = {
   scout: {
     model: MODEL_IDS.scout,
@@ -114,7 +121,7 @@ async function runChild(roleName: Role, role: { model: string; paid: boolean; pr
   const currentScript = process.argv[1];
   const piScript = currentScript && existsSync(currentScript) && /[/\\]cli\.[cm]?js$/.test(currentScript)
     ? currentScript
-    : "/opt/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js";
+    : PI_BUNDLE_CANDIDATES.find((candidate) => existsSync(candidate)) ?? "";
   const invocation = existsSync(piScript) && !piScript.startsWith("/$bunfs/")
     ? { command: process.execPath, prefix: [piScript] }
     : { command: "pi", prefix: [] as string[] };

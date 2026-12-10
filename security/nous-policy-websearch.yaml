@@ -19,13 +19,15 @@ version: 1
 # Set the gateway host in this file before you apply it.
 # See docs/openshell.md.
 
-# Pi reads its runtime from /opt/pi (base image install). Landlock blocks
-# access to paths not listed here or in the automatic baseline (/usr, /lib,
-# /etc, /tmp). include_workdir keeps /sandbox read-write.
+# Pi reads its runtime from the base image install. The install root is
+# /usr/local/lib/pi from the pi:1.7.0 rebuild on, and /opt/pi in earlier builds.
+# /usr/local/lib/pi is already under the automatic /usr baseline. /opt/pi stays
+# listed for the earlier base images. include_workdir keeps /sandbox read-write.
 filesystem_policy:
   include_workdir: true
   read_only:
     - /opt/pi
+    - /usr/local/lib/pi
     - /run/secrets
 
 network_policies:

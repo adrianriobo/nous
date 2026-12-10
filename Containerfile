@@ -103,11 +103,18 @@ LABEL io.openshell.sandbox.harness="pi" \
       distribution-scope="authoritative-source-only"
 
 # Wrap pi to source the credentials file written by the entrypoint.
-RUN bundle=$(find /opt/pi -name 'cli.js' -path '*/bundle/cli.js' 2>/dev/null | head -1) \
-    && rm /usr/local/sbin/pi \
-    && printf '#!/bin/bash\n[ -f /sandbox/.pi-creds.env ] && source /sandbox/.pi-creds.env\nexec node "%s" "$@"\n' "${bundle}" \
-       > /usr/local/sbin/pi \
-    && chmod +x /usr/local/sbin/pi
+# The pi base image moved its install root from /opt/pi to /usr/local/lib/pi in
+# the pi:1.7.0 rebuild of 2026-12-09. Search both roots. Stop the build when the
+# bundle is absent, so a moved install fails here and not in the runtime tests.
+RUN set -eu; \
+    bundle=$(find /opt/pi /usr/local/lib/pi -name 'cli.js' -path '*/bundle/cli.js' 2>/dev/null | head -1); \
+    test -n "${bundle}"; \
+    test -f "${bundle}"; \
+    rm -f /usr/local/sbin/pi; \
+    printf '#!/bin/bash\n[ -f /sandbox/.pi-creds.env ] && source /sandbox/.pi-creds.env\nexec node "%s" "$@"\n' "${bundle}" \
+       > /usr/local/sbin/pi; \
+    chmod +x /usr/local/sbin/pi; \
+    grep -q '.pi-creds.env' /usr/local/sbin/pi
 
 COPY context/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
