@@ -90,7 +90,7 @@ test.after(async () => {
 test("scout and reviewer use fixed models and read-only tools", async () => {
   const { tool, ctx, start } = createHarness();
   await start();
-  for (const [role, model] of [["scout", MODEL_IDS.scout], ["reviewer", MODEL_IDS.reviewer]]) {
+  for (const [role, model] of [["scout", MODEL_IDS.small], ["reviewer", MODEL_IDS.reviewer]]) {
     const result = await tool.execute("id", { role, task: "Inspect the repository." }, undefined, undefined, ctx);
     assert.equal(result.details.model, model);
     assert.match(result.content[0].text, /MOCK_SUBAGENT_OK/);
@@ -191,7 +191,7 @@ test("wiki researcher reads the wiki with the free model", async () => {
   const { tool, ctx, start } = createHarness();
   await start();
   const result = await tool.execute("id", { role: "wiki-researcher", task: "MOCK_WIKI_CHILD Find router notes." }, undefined, undefined, ctx);
-  assert.equal(result.details.model, MODEL_IDS.scout);
+  assert.equal(result.details.model, MODEL_IDS.small);
   assert.equal(result.details.turns, 2);
   assert.match(result.content[0].text, /MOCK_SUBAGENT_OK/);
   assert.match(result.content[0].text, /nous uses a router to select a model tier/);
@@ -201,7 +201,7 @@ test("slack researcher reads a thread with the free model", async () => {
   const { tool, ctx, start } = createHarness();
   await start();
   const result = await tool.execute("id", { role: "slack-researcher", task: "MOCK_SLACK_CHILD Summarize the thread." }, undefined, undefined, ctx);
-  assert.equal(result.details.model, MODEL_IDS.scout);
+  assert.equal(result.details.model, MODEL_IDS.small);
   assert.match(result.content[0].text, /MOCK_SUBAGENT_OK/);
   assert.match(result.content[0].text, /Thread decision: use Konflux/);
   assert.match(result.content[0].text, /Open question: who owns the fallback registry/);

@@ -45,6 +45,71 @@ export function isVeryComplex(messages: readonly any[]): boolean {
   return (words >= 120 && DESIGN_PATTERN.test(text)) || (words >= 60 && files >= 4);
 }
 
+// A shell command that only inspects the workspace does not write. The router
+// must not treat such a command as an implementation step, because that action
+// moves the rest of the user turn to the small model. The lists below allow
+// only commands that cannot change files. Any other command counts as a write.
+const READ_ONLY_COMMANDS = new Set([
+  "basename", "cat", "cd", "cut", "df", "diff", "dirname", "du", "echo",
+  "file", "find", "grep", "head", "jq", "ls", "pwd", "readlink", "realpath",
+  "rg", "sort", "stat", "tail", "tr", "tree", "uniq", "wc", "which", "yq",
+]);
+const READ_ONLY_GIT_COMMANDS = new Set([
+  "blame", "describe", "diff", "log", "ls-files", "remote", "rev-parse", "show", "status",
+]);
+// `git remote` lists remotes. These subcommands change the repository config.
+const MUTATING_GIT_REMOTE = new Set([
+  "add", "prune", "remove", "rename", "rm", "set-branches", "set-head", "set-url", "update",
+]);
+const MUTATING_FLAG = /^-(d|D|m|M|C|c|f|F|delete|remove|exec|execdir|ok|fprint|fls|force|move|copy|in-place)$/;
+
+function shellCommand(argumentsValue: unknown): string {
+  if (typeof argumentsValue === "string") {
+    try {
+      const parsed = JSON.parse(argumentsValue);
+      return typeof parsed?.command === "string" ? parsed.command : "";
+    } catch {
+      return "";
+    }
+  }
+  const command = (argumentsValue as any)?.command;
+  return typeof command === "string" ? command : "";
+}
+
+// A redirection can write a file. These forms discard output and write nothing.
+const HARMLESS_REDIRECT = /\d?>\s*\/dev\/null|\d?<\s*\/dev\/null|2>&1/g;
+
+/** True only when every simple command in the shell text is read-only. */
+export function isReadOnlyShell(command: string): boolean {
+  const text = command.trim();
+  if (!text) return false;
+  if (/[<>]/.test(text.replace(HARMLESS_REDIRECT, ""))) return false;
+  const segments = text.split(/&&|\|\||;|\|/).map((segment) => segment.trim()).filter(Boolean);
+  if (segments.length === 0) return false;
+  for (const segment of segments) {
+    const words = segment.split(/\s+/).filter(Boolean);
+    if (words.length === 0) return false;
+    const head = (words[0].split("/").pop() ?? "").toLowerCase();
+    if (head === "git") {
+      // A git command is read-only only when the subcommand is on the list.
+      const sub = (words[1] ?? "").toLowerCase();
+      if (!READ_ONLY_GIT_COMMANDS.has(sub)) return false;
+      const rest = words.slice(2);
+      if (sub === "remote" && rest.some((word) => MUTATING_GIT_REMOTE.has(word.toLowerCase()))) return false;
+      if (rest.some((word) => MUTATING_FLAG.test(word))) return false;
+      continue;
+    }
+    if (head === "command") {
+      // `command -v` and `command -V` resolve a tool and write nothing.
+      if (words[1] !== "-v" && words[1] !== "-V") return false;
+      continue;
+    }
+    if (!READ_ONLY_COMMANDS.has(head)) return false;
+    if (words.slice(1).some((word) => MUTATING_FLAG.test(word))) return false;
+  }
+  return true;
+}
+
 export function hasWritten(messages: readonly any[]): boolean {
   // Inspect only the current user turn. Historical tool calls must not change
   // a new planning request into an implementation continuation.
@@ -53,7 +118,10 @@ export function hasWritten(messages: readonly any[]): boolean {
     if (!Array.isArray(m.content)) return false;
     return m.content.some((b: any) => {
       const name = b.name ?? "";
-      return (b.type === "toolCall" || b.type === "tool_use") && /^(edit|write|bash|create|patch)$/.test(name);
+      if (b.type !== "toolCall" && b.type !== "tool_use") return false;
+      if (/^(edit|write|create|patch)$/.test(name)) return true;
+      if (name !== "bash") return false;
+      return !isReadOnlyShell(shellCommand(b.arguments));
     });
   });
 }

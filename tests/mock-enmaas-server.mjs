@@ -40,7 +40,7 @@ const MODELS = [
   "gemini-3.7-flash",
   "gemini-3.6-flash",
   "rits/zai-org/glm-5-3",
-  "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "rits/thinkingmachines/Inkling-2-Small",
 ];
 
 function sse(res, payload) {

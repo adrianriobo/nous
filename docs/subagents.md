@@ -16,11 +16,11 @@ Ask for a subagent explicitly. For example:
 
 | Role | Model | Charge | Task |
 |---|---|---|---|
-| `scout` | DeepSeek V4.1 Flash | Free hosted model | Find files and evidence. |
+| `scout` | Inkling 2 Small | Free hosted model | Find files and evidence. |
 | `reviewer` | GLM 5.3 | Free hosted model | Inspect changes and report defects. |
 | `advanced-reviewer` | GPT 6.1 Terra | Paid | Analyze difficult changes. |
-| `wiki-researcher` | DeepSeek V4.1 Flash | Free hosted model | Search the wiki and return a sourced summary. |
-| `slack-researcher` | DeepSeek V4.1 Flash | Free hosted model | Read one thread and return a timeline. |
+| `wiki-researcher` | Inkling 2 Small | Free hosted model | Search the wiki and return a sourced summary. |
+| `slack-researcher` | Inkling 2 Small | Free hosted model | Read one thread and return a timeline. |
 
 The advanced reviewer needs interactive confirmation for every invocation. Print and other non-interactive modes cannot approve it. The confirmation permits one subagent invocation. That invocation can make multiple model requests. Confirm gateway billing limits separately.
 
