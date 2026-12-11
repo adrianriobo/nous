@@ -21,8 +21,12 @@ export function resolveBaseUrl(): string {
 
 export type Tier = { provider: string; id: string };
 
+// Model roles. `small` is the small model: the router uses it for trivial
+// requests and for mechanical implementation steps. EnMaaS removes a model from
+// time to time. When that happens, change the role here and in the catalog;
+// the rest of the router follows this constant.
 export const MODEL_IDS = {
-  scout: "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  small: "rits/thinkingmachines/Inkling-2-Small",
   reviewer: "rits/zai-org/glm-5-3",
   advancedReviewer: "gpt-6.1-terra",
 } as const;
@@ -101,8 +105,10 @@ const CATALOG = [
     samplingParams: { frequency_penalty: 0, presence_penalty: 0 },
   }),
   // Hosted model, free of charge. Do not copy GLM context-window, penalty,
-  // or capability settings here.
-  m(MODEL_IDS.scout, "DeepSeek V4.1 Flash (EnMaaS)", false, 128_000, 16_384, NO_DEVELOPER_ROLE),
+  // or capability settings here. Inkling 2 Small reports reasoning tokens, so
+  // keep reasoning enabled. The gateway reports max_model_len 1,048,576 for
+  // this model.
+  m(MODEL_IDS.small, "Inkling 2 Small (EnMaaS)", true, 1_048_576, 65_536, NO_DEVELOPER_ROLE),
 ];
 
 // ── Routing tiers ─────────────────────────────────────────────────────────────
@@ -112,15 +118,15 @@ const CATALOG = [
 // Hosted models are pinned locally: the /v1/models response is
 // credential-dependent and can omit them even when inference works.
 export const HOSTED_MODEL_IDS = new Set([
-  "rits/zai-org/glm-5-3",
-  "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  MODEL_IDS.reviewer,
+  MODEL_IDS.small,
 ]);
 
 export const TIER_CANDIDATES: Tier[] = [
-  { provider: PROVIDER_ID, id: "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017" }, // free, fast
-  { provider: PROVIDER_ID, id: "rits/zai-org/glm-5-3" },                      // free — plan default
-  { provider: PROVIDER_ID, id: "gpt-5.4-mini" },                              // paid — manual selection
-  { provider: PROVIDER_ID, id: "gpt-6.1-terra" },                             // paid — manual selection
+  { provider: PROVIDER_ID, id: MODEL_IDS.small },    // free, fast — small model
+  { provider: PROVIDER_ID, id: MODEL_IDS.reviewer }, // free — plan default
+  { provider: PROVIDER_ID, id: "gpt-5.4-mini" },     // paid — manual selection
+  { provider: PROVIDER_ID, id: "gpt-6.1-terra" },    // paid — manual selection
 ];
 
 // Used when discovery cannot run (no key, network unavailable, timeout).
@@ -128,14 +134,19 @@ export const FALLBACK_TIERS: Tier[] = TIER_CANDIDATES;
 
 // Automatic routing uses these hosted models only. Availability is the
 // intersection of these lists, discovered tiers, and the model registry.
+//
+// Selection takes the FIRST available candidate. The order is the preference,
+// not a per-request quality decision. The router therefore picks the small
+// model for every cheap request while that model is available. This is
+// intentional: the lists below are the only place that changes the preference.
 export const CHEAP_CANDIDATES: Tier[] = [
-  { provider: PROVIDER_ID, id: MODEL_IDS.scout },
+  { provider: PROVIDER_ID, id: MODEL_IDS.small },
   { provider: PROVIDER_ID, id: MODEL_IDS.reviewer },
 ];
 
 export const PLAN_CANDIDATES: Tier[] = [
   { provider: PROVIDER_ID, id: MODEL_IDS.reviewer },
-  { provider: PROVIDER_ID, id: MODEL_IDS.scout },
+  { provider: PROVIDER_ID, id: MODEL_IDS.small },
 ];
 
 // ── Boot-time model discovery ──────────────────────────────────────────────────

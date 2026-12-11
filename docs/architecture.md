@@ -6,11 +6,13 @@ nous extends [pi](https://github.com/earendil-works/pi) with an EnMaaS provider,
 
 The default session model is `router/auto`. At startup, nous queries the EnMaaS model list. It keeps the listed tier candidates and the locally pinned hosted models. If discovery fails, it uses the configured fallback tiers.
 
-The router selects models from the discovered tiers. Automatic work starts on a hosted model. It uses a cheap model for trivial requests and after a write-like tool call. For a nontrivial planning request, it uses GLM 5.3. A retry moves to the next hosted model.
+The router selects models from the discovered tiers. Automatic work starts on a hosted model. It uses a cheap model for trivial requests and after a step that can change files. For a nontrivial planning request, it uses GLM 5.3. A retry moves to the next hosted model.
+
+Each candidate list is ordered by preference. The router takes the first available candidate. The router does not measure the difficulty of each request to choose between two hosted models. While the small model is available, every cheap request uses it. Change the order in [`enmaas.ts`](../context/router/enmaas.ts) to change the preference.
 
 The configured tier order is:
 
-1. DeepSeek V4.1 Flash — hosted model.
+1. Inkling 2 Small — hosted model. This is the small model.
 2. GLM 5.3 — hosted model.
 3. GPT 5.4 Mini — paid model.
 4. GPT 6.1 Terra — paid model.
@@ -25,7 +27,7 @@ A manual selection can always use a paid model. A `high` thinking level selects 
 
 The hosted models are pinned because the gateway model list can omit them. For a new route, `low`, `medium`, and `high` thinking selections map to tier positions. The router passes thinking as `off` to the selected model. The gateway provides the actual billing information; pi's catalog reports zero cost. The router uses the Responses API for OpenAI-family models. The hosted models use chat completions.
 
-The router's phase and complexity decisions are heuristics. Trivial requests have fewer than 20 words and no matching technical keyword. A write-like tool call can switch a continuation to the implementation phase. A very complex request has at least 120 words and a design keyword, or at least 60 words and four file names. These rules do not guarantee the best model for every task. See [`model.ts`](../context/router/model.ts) and [`enmaas.ts`](../context/router/enmaas.ts) for the current rules and catalog.
+The router's phase and complexity decisions are heuristics. Trivial requests have fewer than 20 words and no matching technical keyword. A tool call that can change files can switch a continuation to the implementation phase. A shell command that only reads files does not switch the phase. The implementation phase keeps the small model for the rest of the user turn. A very complex request has at least 120 words and a design keyword, or at least 60 words and four file names. These rules do not guarantee the best model for every task. See [`model.ts`](../context/router/model.ts) and [`enmaas.ts`](../context/router/enmaas.ts) for the current rules and catalog.
 
 ## Subagents
 

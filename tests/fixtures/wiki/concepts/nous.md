@@ -11,7 +11,7 @@ nous is a production-ready coding agent built on [pi](https://github.com/earendi
 EnMaaS integration. It automatically selects the right model for each task:
 
 - **GLM 5.3** for plan-phase turns (default, free hosted model)
-- **DeepSeek V4.1 Flash** for trivial queries and mechanical implementation (free hosted model)
+- **Inkling 2 Small** for trivial queries and mechanical implementation (free hosted model)
 - **GPT 5.4 Mini** and **GPT 6.1 Terra** for retry escalation (paid)
 
 ## Key features
