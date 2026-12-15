@@ -105,10 +105,23 @@ const CATALOG = [
     samplingParams: { frequency_penalty: 0, presence_penalty: 0 },
   }),
   // Hosted model, free of charge. Do not copy GLM context-window, penalty,
-  // or capability settings here. Inkling 2 Small reports reasoning tokens, so
-  // keep reasoning enabled. The gateway reports max_model_len 1,048,576 for
-  // this model.
-  m(MODEL_IDS.small, "Inkling 2 Small (EnMaaS)", true, 1_048_576, 65_536, NO_DEVELOPER_ROLE),
+  // or capability settings here. The gateway reports max_model_len 1,048,576
+  // for this model. The thinkingLevelMap sends reasoning_effort "none" when
+  // pi disables thinking, which the router and the subagents request. Without
+  // the map pi sends no reasoning_effort and the model thinks by default.
+  // "none" only conditions Inkling toward no reasoning. It is not a hard
+  // constraint: internal testing on 2026-12-15 measured 0 thinking tokens in
+  // only a minority of runs. Inkling is not a reliable non-thinking
+  // classifier. Keep the map: it is the correct client behavior and cuts
+  // thinking when the model honors it. EnMaaS is evaluating a dedicated
+  // auto-mode safety classifier for this use case. GLM 5.3 is the most
+  // think-free hosted model with "none" (27 of 30 zero-reasoning runs on
+  // simple prompts at temperature 0, measured 2026-12-15). It is not a hard
+  // off: "none" maps to low reasoning and reasoning prompts still think.
+  // GLM keeps its defaults because the plan phase uses its thinking.
+  m(MODEL_IDS.small, "Inkling 2 Small (EnMaaS)", true, 1_048_576, 65_536, NO_DEVELOPER_ROLE, {
+    thinkingLevelMap: { off: "none" },
+  }),
 ];
 
 // ── Routing tiers ─────────────────────────────────────────────────────────────

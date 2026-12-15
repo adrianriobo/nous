@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerRouter, hasWritten, isReadOnlyShell, isTrivial, isVeryComplex, paidEscalation } from "../context/router/model.ts";
-import { MODEL_IDS, TIER_CANDIDATES } from "../context/router/enmaas.ts";
+import { MODEL_IDS, TIER_CANDIDATES, registerEnmaasProvider } from "../context/router/enmaas.ts";
 
 const [small, glm, mini, terra] = TIER_CANDIDATES.map((tier) => tier.id);
 const user = (text) => ({ role: "user", content: [{ type: "text", text }] });
@@ -250,4 +250,16 @@ test("complexity detection needs length and scope signals", () => {
   assert.equal(isVeryComplex([user(`${"word ".repeat(130)}`) ]), false);
   assert.equal(isVeryComplex([user(`${"Migrate and review the architecture across the codebase. ".repeat(20)}`)]), true);
   assert.equal(isVeryComplex([user(`Read a.ts, b.ts, c.ts, d.ts and explain each file. ${"word ".repeat(60)}`)]), true);
+});
+
+test("the small model maps thinking off to reasoning_effort none", () => {
+  let registered;
+  registerEnmaasProvider({
+    registerProvider: (id, config) => { registered = { id, config }; },
+  });
+  assert.ok(registered, "the provider registers itself");
+  const small = registered.config.models.find((entry) => entry.id === MODEL_IDS.small);
+  assert.ok(small, "the catalog lists the small model");
+  assert.equal(small.reasoning, true);
+  assert.equal(small.thinkingLevelMap?.off, "none");
 });
