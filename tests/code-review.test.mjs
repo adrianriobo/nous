@@ -4,7 +4,7 @@ import { execFileSync } from "child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { repoRoot, resolveRepoRoot, changedFiles, buildArgs } from "../context/router/code-review.ts";
+import { repoRoot, resolveRepoRoot, changedFiles, buildArgs, registerCodeReviewTool } from "../context/router/code-review.ts";
 
 function git(cwd, args) {
   return execFileSync("git", args, {
@@ -88,6 +88,15 @@ test("changedFiles lists the files the branch changed", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("execute rejects leading-dash inputs before touching ocr", async () => {
+  let tool;
+  registerCodeReviewTool({ registerTool: (value) => { tool = value; } });
+  const badFile = await tool.execute("id", { mode: "rule", files: ["--format"] });
+  assert.match(badFile.content[0].text, /must not start with "-"/);
+  const badFrom = await tool.execute("id", { mode: "rule", from: "--cached", files: ["x.ts"] });
+  assert.match(badFrom.content[0].text, /invalid from/);
 });
 
 test("buildArgs does not pass file paths to preview and keeps them for rule", () => {

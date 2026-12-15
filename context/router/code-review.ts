@@ -82,6 +82,10 @@ export function buildArgs(mode: "rule" | "preview", root: string, from: string |
   return args;
 }
 
+function fail(text: string) {
+  return { content: [{ type: "text" as const, text }], details: undefined };
+}
+
 export function registerCodeReviewTool(pi: ExtensionAPI) {
   pi.registerTool({
     name: "code_review",
@@ -123,30 +127,26 @@ With \`mode\` "rule", no files, and \`from\` set, the tool reviews the files the
       const files: string[] = (params.files ?? []).filter((f: unknown) => typeof f === "string" && f.trim());
       const mode: "rule" | "preview" = params.mode === "preview" ? "preview" : "rule";
       const from: string | undefined = typeof params.from === "string" && params.from.trim() ? params.from : undefined;
+      // A leading dash makes git/ocr parse the value as a flag, not as data.
+      if (from?.startsWith("-")) {
+        return fail("ocr error:\ninvalid from: it must not start with \"-\".");
+      }
+      const bad = files.find((f) => f.startsWith("-"));
+      if (bad) {
+        return fail(`ocr error:\ninvalid file path "${bad}": file paths must not start with "-".`);
+      }
       const cwd = process.cwd();
       const root = resolveRepoRoot(cwd, typeof params.repo === "string" ? params.repo : undefined, files);
       if (!root) {
-        return {
-          content: [{
-            type: "text" as const,
-            text: "ocr error:\nno git repository found. Run pi from a git repository, pass repo (for example /workspace/<repo>), or pass files from inside one.",
-          }],
-          details: undefined,
-        };
+        return fail("ocr error:\nno git repository found. Run pi from a git repository, pass repo (for example /workspace/<repo>), or pass files from inside one.");
       }
       let paths = files;
       if (mode === "rule" && paths.length === 0) {
         paths = from ? changedFiles(root, from) : [];
         if (paths.length === 0) {
-          return {
-            content: [{
-              type: "text" as const,
-              text: from
-                ? `ocr error:\nno files changed between ${from} and HEAD.`
-                : "ocr error:\nrule mode needs files. Call code_review with mode \"preview\" to see which files ocr would select, or pass files.",
-            }],
-            details: undefined,
-          };
+          return fail(from
+            ? `ocr error:\nno files changed between ${from} and HEAD.`
+            : "ocr error:\nrule mode needs files. Call code_review with mode \"preview\" to see which files ocr would select, or pass files.");
         }
       }
       const args = buildArgs(mode, root, from, paths);
