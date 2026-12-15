@@ -50,7 +50,7 @@ A child shares the parent filesystem, operating-system identity, and network pol
 | Tool or integration | Purpose |
 |---|---|
 | `web_search` | Search DuckDuckGo Lite for current information. Network access must permit the endpoint. |
-| `code_review` | Run Alibaba open-code-review in delegate mode. Review the resulting guidance against the source. |
+| `code_review` | Run Alibaba open-code-review in delegate mode. Review the resulting guidance against the source. The tool finds the git repository automatically (from the first file, or the process cwd); pass `repo` when pi's cwd is not a repository, for example /sandbox. `preview` lists the selected files; `rule` passes review guidance. With `from` set and no `files`, `rule` reviews the files the branch changed. ocr runs without a shell. |
 | Wiki tools | Search or read a mounted wiki. Save source documents for a separate processor. See [wiki](wiki.md). |
 | MCP discovery | Register tools from configured HTTP MCP servers. See [MCP servers](mcp.md). |
 | rtk-oss | Compress supported shell command output before pi receives it. Savings depend on the command and output. |
