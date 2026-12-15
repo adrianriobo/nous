@@ -4,50 +4,13 @@ import { ddgSearch } from "./search";
 import { registerEnmaasProvider, discoverTiers } from "./enmaas";
 import { registerRouter } from "./model";
 import { registerSubagent } from "./subagent";
+import { registerCodeReviewTool } from "./code-review";
 import { wikiSearch, wikiRead, wikiIngest, WIKI_PATH } from "./wiki";
 import { existsSync } from "fs";
 
 export default async function (pi: ExtensionAPI) {
   // ── Code review tool (ocr delegate mode) ───────────────────────────────────
-  pi.registerTool({
-    name: "code_review",
-    label: "Code Review",
-    description: `Run Alibaba open-code-review (ocr) in delegate mode.
-ocr analyses the target files with its rule engine and emits structured review
-instructions for you to act on. After this tool returns, read the instructions
-and perform the review using your other tools (read, bash, etc.).
-Use 'preview' mode first to see what files would be selected before doing the full review.`,
-    parameters: {
-      type: "object",
-      properties: {
-        files: {
-          type: "array",
-          items: { type: "string" },
-          description: "File paths to review. Leave empty to let ocr auto-detect all changed files in the git workspace.",
-        },
-        mode: {
-          type: "string",
-          enum: ["rule", "preview"],
-          description: "'rule' performs the full review (default). 'preview' shows which files ocr would select without running the review.",
-          default: "rule",
-        },
-      },
-      required: [],
-    } as any,
-    async execute(_id: string, params: any) {
-      const { execSync } = await import("child_process") as any;
-      const files: string[] = params.files ?? [];
-      const mode: string = params.mode ?? "rule";
-      const cmd = ["ocr", "delegate", mode, ...files].join(" ");
-      try {
-        const out = execSync(cmd, { encoding: "utf8", maxBuffer: 10 * 1024 * 1024, timeout: 120_000 });
-        return { content: [{ type: "text" as const, text: String(out) }], details: undefined };
-      } catch (err: any) {
-        const msg = ((err.stdout ?? "") + (err.stderr ?? "")).trim() || err.message;
-        return { content: [{ type: "text" as const, text: `ocr error:\n${msg}` }], details: undefined };
-      }
-    },
-  } as any);
+  registerCodeReviewTool(pi);
 
   // ── External MCP servers — discover and register as first-class tools ───────
   // pi awaits the default export, so async discovery here runs before pi

@@ -46,10 +46,12 @@ git config user.email "ariobolo@redhat.com"
 When the user asks to review a PR, MR, or code changes, always run `code_review` (Alibaba open-code-review) **first**:
 
 1. Clone the repository and fetch the PR/MR branch.
-2. Call `code_review(mode: "preview")` to see which files OCR selects.
-3. Call `code_review(files: [...])` to get rule-based findings.
+2. Call `code_review({ mode: "preview", from: "main" })` to see which files OCR selects.
+3. Call `code_review({ files: [...] })` to get rule-based findings.
 4. Read the flagged files and apply your own analysis on top of the OCR results.
 5. Present the combined findings.
+
+`code_review` finds the git repository itself (from the first file, or the process cwd). When pi runs with cwd=/sandbox, pass `repo` (for example `/workspace/<repo>`).
 
 `code_review` runs a deterministic rule engine. It catches issues that LLM analysis can miss (style violations, anti-patterns, security rules). Always run it before your own review.
 
@@ -58,8 +60,8 @@ When the user asks to review a PR, MR, or code changes, always run `code_review`
 Run a self review after you change a file. Run it before the final answer. Do not review a read-only run: an analysis, a wiki page, a Jira or Slack query, or a plain answer.
 
 1. List the changed files with `git status --porcelain` and the diff.
-2. Call `code_review(mode: "preview")` from the repository root. Use repository-relative paths. An absolute path gives an `ocr` error.
-3. Call `code_review(files: [...])` for the selected files.
+2. Call `code_review({ mode: "preview" })` to list the changed files. With cwd=/sandbox, pass `repo` (for example `/workspace/<repo>`). For a branch diff, use `{ mode: "preview", from: "main" }`.
+3. Call `code_review({ files: [...] })` for the selected files.
 4. Read each flagged file. Add your own analysis. Check these items:
    - A renamed or removed symbol: search the old name in the code and the documents.
    - A new option or flag: search the documents and the tables.

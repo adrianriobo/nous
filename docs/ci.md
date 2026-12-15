@@ -11,6 +11,7 @@ The build job creates both image targets. It runs container structure tests and 
 | Functional — Smoke Test | Run pi in the base image against a mock EnMaaS server. |
 | Subagents — Model and Safety Tests | Test subagent roles and limits in the base image. |
 | Router — Model Selection Tests | Test hosted routing, paid escalation, and retries in the base image. |
+| Code Review — Tool Tests | Test the code_review tool repository resolution and argument handling in the base image. |
 | Journal — Record and Resume Tests | Test journal records, status changes, and resume in the base image. |
 | Self Review — Extension Tests | Test the one-reminder rule, the run baseline, and the error guard in the base image. |
 | Title — Window Title Tests | Test `NOUS_TITLE` and the `/title` command in the base image. |
@@ -50,6 +51,7 @@ node --test --test-timeout=30000 tests/subagent.test.mjs
 node --test tests/journal.test.mjs
 node --test tests/title.test.mjs
 node --test tests/self-review.test.mjs
+node --test --test-timeout=30000 tests/code-review.test.mjs
 ```
 
 Run `make integration` to build the image and exercise the mock gateway with Podman. `make test` runs the container structure tests against a built image. See [`Makefile`](../Makefile) for prerequisites and image tag defaults.
