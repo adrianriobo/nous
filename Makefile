@@ -12,11 +12,17 @@ OCE_REGISTRY ?= quay.io/aipcc/base-images/agentic
 OCE_IMAGE   ?= nous-oce
 OCE_FULL_IMAGE = $(OCE_REGISTRY)/$(OCE_IMAGE):$(TAG)
 
+# nous-oce-productization adds the productization skills and CLI tools.
+# CI publishes it to GHCR; the AIPCC release flow targets OCE_REGISTRY.
+OCE_PROD_IMAGE ?= nous-oce-productization
+OCE_PROD_FULL_IMAGE = $(REGISTRY)/$(OCE_PROD_IMAGE):$(TAG)
+
 ENGINE ?= podman
 CST    ?= container-structure-test
 
 .PHONY: all build push test smoke integration lint clean help \
-        build-oce push-oce test-oce smoke-oce
+        build-oce push-oce test-oce smoke-oce \
+        build-oce-productization push-oce-productization test-oce-productization
 
 all: build test ## Build image and run structure tests
 
@@ -56,6 +62,24 @@ test: ## Run container structure tests
 
 test-oce: ## Run the nous-oce structure tests
 	$(CST) test --image $(OCE_FULL_IMAGE) --config tests/structure-test-oce.yaml
+
+build-oce-productization: ## Build the nous-oce-productization image
+	$(ENGINE) build \
+		--target nous-oce-productization \
+		--build-arg VERSION=$(VERSION) \
+		--label "org.opencontainers.image.version=$(VERSION)" \
+		--label "org.opencontainers.image.source=$(shell git remote get-url origin 2>/dev/null || echo unknown)" \
+		--label "org.opencontainers.image.revision=$(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+		-t $(OCE_PROD_FULL_IMAGE) \
+		-f Containerfile \
+		.
+	@echo "Built $(OCE_PROD_FULL_IMAGE)"
+
+push-oce-productization: build-oce-productization ## Push the nous-oce-productization image
+	$(ENGINE) push $(OCE_PROD_FULL_IMAGE)
+
+test-oce-productization: ## Run the nous-oce-productization structure tests
+	$(CST) test --image $(OCE_PROD_FULL_IMAGE) --config tests/structure-test-oce-productization.yaml
 
 smoke-oce: ## Start the nous-oce gateway as UID 1000 and check /readyz
 	ENGINE=$(ENGINE) bash tests/smoke_oce.sh $(OCE_FULL_IMAGE)
