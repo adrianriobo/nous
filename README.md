@@ -8,6 +8,8 @@
 
 nous combines model routing, research tools, and container images for engineering work.
 
+Two image families share this repository: [pi](https://github.com/earendil-works/pi) images for local and sandboxed runs, and a pi-free [OpenClaw Enterprise](docs/images.md#oce-image-family) (OCE) runtime image, `nous-oce`, for gateway workloads on OCE installations.
+
 ## How nous works
 
 <p align="center">
@@ -34,8 +36,33 @@ The advanced reviewer requires confirmation before each paid invocation. The mai
 | `ghcr.io/adrianriobo/nous` | pi, the EnMaaS router, subagents, wiki tools, web search, open-code-review, and rtk-oss. |
 | `ghcr.io/adrianriobo/nous-productization` | The base image plus [productization skills](https://github.com/opendatahub-io/productization-skills), Python, and engineering CLI tools. |
 | `ghcr.io/adrianriobo/nous-oce` | pi-free image. The OpenClaw Enterprise runtime plus the nous gateway. |
+| `nous-oce-productization` | **Not built yet.** The `nous-oce` image plus productization skills and CLI tools. Tracked by [#65](https://github.com/adrianriobo/nous/issues/65). |
 
 The productization tools support workflows for Jira, GitLab, Konflux, Slack, Google Workspace, AWS, and infrastructure provisioning. Examples include `gh`, `glab`, `kubectl`, `tkn`, `acli`, and `gws`. Tool installation can vary by build; see [image details](docs/images.md).
+
+### OpenClaw Enterprise (OCE) image family
+
+The `nous-oce` image runs nous as a gateway on the OpenClaw Enterprise runtime, for OCE installations on Kubernetes.
+
+| Item | Value |
+|---|---|
+| Base image | `quay.io/aipcc/base-images/agentic/oce-runtime`, selected by `OCE_BASE_TAG` |
+| User | `node`, UID/GID 1000, `runAsNonRoot` |
+| Workdir | `/app` |
+| Entrypoint | `/usr/bin/tini -s -e 143 --` (OCE ignores it and starts its own program) |
+| Command | `/usr/local/bin/nous-gateway` |
+| Contents | OCE runtime, `gh`, `tini`, Node.js 24, the nous gateway helper |
+
+Key facts:
+
+- The image is a gateway, not an interactive shell. OCE starts it. The default command serves a local run and the smoke test only.
+- `podman run --user 1000` works. Every file is readable by UID 1000.
+- The pi extension code does not run on OCE. Skills port unchanged. The nous tools (wiki, Slack, code review) are planned as a stdio MCP server; see epic [#63](https://github.com/adrianriobo/nous/issues/63).
+- CI builds the image on every run and publishes it to `ghcr.io/adrianriobo/nous-oce` on pushes to `main`, on version tags (`<sha>`, `latest`, `<version>`), and as `pr-<number>-<sha>` for pull requests from this repository. See [tags](docs/images.md#tags).
+- The AIPCC release flow targets `quay.io/aipcc/base-images/agentic/nous-oce` and is not built by CI. It needs a Konflux component (`agentic-base-images` in `ai-tenant`); onboarding is not tracked yet.
+- `make build-oce`, `make test-oce`, and `make smoke-oce` build and verify the image locally. The smoke test starts the gateway as UID 1000 and checks `/readyz`.
+
+Release images for the OpenShift profile pin the base image by digest. See [images](docs/images.md#oce-image-family) for the digest-pinned build and [running](docs/running.md) for Podman and OpenShell.
 
 ## Quick start
 
@@ -51,6 +78,8 @@ podman run --rm -it \
 ```
 
 Replace the image name with `ghcr.io/adrianriobo/nous-productization:latest` for productization workflows. Mount `/workspace` to keep work across container runs. See [running nous](docs/running.md) for mounts and credentials.
+
+For the OCE runtime image (`nous-oce`), see [OCE image family](#openclaw-enterprise-oce-image-family). OCE starts the image. A direct Podman run only serves the default command and the smoke test.
 
 ### OpenShell
 
