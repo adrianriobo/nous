@@ -52,6 +52,7 @@ An installation gives every Agent the same runtime. Point `images.gateway` at `n
 - **Pinned for releases.** Release images pin the base by digest; the RHOAI profile selects them as `images.gateway`.
 - **Skills stay skills.** The same `SKILL.md` files load unchanged. The nous tools move to a stdio MCP server (tracked in [#63](https://github.com/adrianriobo/nous/issues/63)). Model access is an Agent configuration; the full `router/auto` experience on OCE lands with [#71](https://github.com/adrianriobo/nous/issues/71).
 - **Published to GHCR.** CI builds `nous-oce` on every run and pushes to `ghcr.io/adrianriobo/nous-oce`. Publishing to `quay.io/aipcc/base-images/agentic/nous-oce` needs a Konflux component; onboarding is not tracked yet.
+- **Productization toolchain, same deal.** `ghcr.io/adrianriobo/nous-oce-productization` adds the productization skills, Python 3.12, and the engineering CLIs (`gh`, `glab`, `kubectl`, `tkn`, `acli`, `uv`) on top of `nous-oce`. The skills load from `/opt/productization-skills` via `skills.load.extraDirs` in the Agent Configuration. All tools run as UID 1000.
 
 ## Deployment models
 
@@ -61,7 +62,7 @@ An installation gives every Agent the same runtime. Point `images.gateway` at `n
 | A hardened sandbox | nous | `./scripts/nous-openshell.sh` (pin the egress policy; see [OpenShell](docs/openshell.md)) |
 | A sandbox for productization work | nous-productization | `./scripts/nous-openshell.sh --productization` |
 | nous for every Agent on one Installation | nous-oce | Deploy OCE; set `images.gateway` to the `nous-oce` digest. See [OCE image family](docs/images.md#oce-image-family) |
-| nous-oce with the productization toolchain | nous-oce-productization | **Not built yet.** Tracked by [#65](https://github.com/adrianriobo/nous/issues/65); CI picks it up in [#75](https://github.com/adrianriobo/nous/issues/75) |
+| nous-oce with the productization toolchain | nous-oce-productization | Point your Installation at the `ghcr.io/adrianriobo/nous-oce-productization` digest |
 
 ## Give nous three minutes
 
@@ -85,9 +86,9 @@ For the sandboxed version, run `./scripts/nous-openshell.sh`. For your platform,
 | `ghcr.io/adrianriobo/nous` | pi | pi, the EnMaaS router, subagents, wiki tools, web search, open-code-review, rtk-oss. |
 | `ghcr.io/adrianriobo/nous-productization` | pi | The base image plus productization skills, Python 3.12, and the engineering CLIs. |
 | `ghcr.io/adrianriobo/nous-oce` | OCE | pi-free. The OpenClaw Enterprise runtime plus the nous gateway. |
-| `nous-oce-productization` | OCE | **Not built yet** ([#65](https://github.com/adrianriobo/nous/issues/65)). The `nous-oce` image plus productization skills. |
+| `ghcr.io/adrianriobo/nous-oce-productization` | OCE | The `nous-oce` image plus productization skills, Python 3.12, and the engineering CLIs. |
 
-Tags: the base image and `nous-oce` carry the commit SHA and `latest` on pushes to `main`, plus a version tag on release builds. The productization image carries `<skills-ref>-<sha>` on pushes to `main` and `<skills-ref>-<nous-version>` on release builds. See [tags](docs/images.md#tags).
+Tags: the base image and `nous-oce` carry the commit SHA and `latest` on pushes to `main`, plus a version tag on release builds. The two productization images (`nous-productization`, `nous-oce-productization`) carry `<skills-ref>-<sha>` on pushes to `main` and `<skills-ref>-<nous-version>` on release builds. See [tags](docs/images.md#tags).
 
 ## Documentation
 

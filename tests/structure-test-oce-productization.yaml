@@ -1,0 +1,114 @@
+# Container structure tests for the nous-oce-productization image.
+# Run with: container-structure-test test --image <image> --config tests/structure-test-oce-productization.yaml
+#
+# Tool binaries come from the skills-builder stage. They must run as user node
+# (UID 1000), the same identity OCE agent Pods use.
+
+schemaVersion: "2.0.0"
+
+metadataTest:
+  user: "node"
+  workdir: "/app"
+  envVars:
+    - key: "AGENT_NAME"
+      value: "openclaw"
+    - key: "HOME"
+      value: "/home/node"
+    - key: "OPENCLAW_GATEWAY_PORT"
+      value: "8080"
+  labels:
+    - key: "name"
+      value: "nous-oce-productization"
+    - key: "io.openshell.sandbox.harness"
+      value: "oce-runtime"
+  entrypoint: ["/usr/bin/tini", "-s", "-e", "143", "--"]
+  cmd: ["/usr/local/bin/nous-gateway"]
+
+fileExistenceTests:
+  - name: "gateway helper"
+    path: "/usr/local/bin/nous-gateway"
+    shouldExist: true
+    permissions: "-rwxr-xr-x"
+
+  - name: "tini"
+    path: "/usr/bin/tini"
+    shouldExist: true
+
+  - name: "node"
+    path: "/usr/local/bin/node"
+    shouldExist: true
+
+  - name: "gh"
+    path: "/usr/local/bin/gh"
+    shouldExist: true
+
+  - name: "glab"
+    path: "/usr/local/bin/glab"
+    shouldExist: true
+
+  - name: "kubectl"
+    path: "/usr/local/bin/kubectl"
+    shouldExist: true
+
+  - name: "tkn"
+    path: "/usr/local/bin/tkn"
+    shouldExist: true
+
+  - name: "acli"
+    path: "/usr/local/bin/acli"
+    shouldExist: true
+
+  - name: "uv"
+    path: "/usr/local/bin/uv"
+    shouldExist: true
+
+  - name: "python3"
+    path: "/usr/local/bin/python3"
+    shouldExist: true
+
+  - name: "openclaw entry point"
+    path: "/app/openclaw.mjs"
+    shouldExist: true
+
+  - name: "node home"
+    path: "/home/node"
+    shouldExist: true
+
+  - name: "productization skills"
+    path: "/opt/productization-skills/productization-plugin"
+    shouldExist: true
+
+  - name: "no pi sandbox directory"
+    path: "/sandbox"
+    shouldExist: false
+
+commandTests:
+  - name: "runs as UID 1000"
+    command: "id"
+    args: ["-u"]
+    expectedOutput: ["1000"]
+
+  - name: "gateway helper passes a shell syntax check"
+    command: "bash"
+    args: ["-n", "/usr/local/bin/nous-gateway"]
+    exitCode: 0
+
+  - name: "node is the runtime version the base pins"
+    command: "node"
+    args: ["--version"]
+    expectedOutput: ["^v24\\."]
+
+  - name: "engineering tools are on PATH"
+    command: "bash"
+    args: ["-c", "command -v gh glab kubectl tkn acli uv python3"]
+    exitCode: 0
+
+  - name: "python3 is the version uv installs"
+    command: "python3"
+    args: ["--version"]
+    expectedOutput: ["^Python 3\\.12\\."]
+
+  - name: "productization skills are readable"
+    command: "bash"
+    args: ["-c", "test -r /opt/productization-skills/productization-plugin/tools/TOOLS.md"]
+    exitCode: 0
