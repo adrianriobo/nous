@@ -33,6 +33,7 @@ The advanced reviewer requires confirmation before each paid invocation. The mai
 |---|---|
 | `ghcr.io/adrianriobo/nous` | pi, the EnMaaS router, subagents, wiki tools, web search, open-code-review, and rtk-oss. |
 | `ghcr.io/adrianriobo/nous-productization` | The base image plus [productization skills](https://github.com/opendatahub-io/productization-skills), Python, and engineering CLI tools. |
+| `ghcr.io/adrianriobo/nous-oce` | pi-free image. The OpenClaw Enterprise runtime plus the nous gateway. |
 
 The productization tools support workflows for Jira, GitLab, Konflux, Slack, Google Workspace, AWS, and infrastructure provisioning. Examples include `gh`, `glab`, `kubectl`, `tkn`, `acli`, and `gws`. Tool installation can vary by build; see [image details](docs/images.md).
 

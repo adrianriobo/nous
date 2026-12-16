@@ -6,7 +6,7 @@ The [`Containerfile`](../Containerfile) defines three image targets. CI publishe
 |---|---|---|
 | `nous` | `ghcr.io/adrianriobo/nous` | pi, EnMaaS router, subagents, wiki tools, web search, open-code-review, and rtk-oss. |
 | `nous-productization` | `ghcr.io/adrianriobo/nous-productization` | Base image plus productization skills, Python 3.12, and successfully installed CLI tools. |
-| `nous-oce` | `quay.io/aipcc/base-images/agentic/nous-oce` | pi-free target. The OpenClaw Enterprise runtime plus the nous entrypoint. |
+| `nous-oce` | `ghcr.io/adrianriobo/nous-oce` | pi-free target. The OpenClaw Enterprise runtime plus the nous entrypoint. Published by CI to GHCR. The AIPCC release flow targets `quay.io/aipcc/base-images/agentic/nous-oce`. |
 
 The base image builds from `quay.io/aipcc/base-images/agentic/pi`. It installs [Alibaba open-code-review](https://github.com/alibaba/open-code-review) and [rtk-oss](https://github.com/rtk-ai/rtk). The Containerfile pins their versions.
 
@@ -22,7 +22,9 @@ The build arg `TOOL_FAILURE_ALLOWLIST` names the tools that can fail without sto
 
 ## Tags
 
-On a push to `main` that starts CI, the workflow publishes `latest` and the commit SHA for the base image. Documentation-only branch pushes do not start CI. A version-tag build publishes the version, commit SHA, and `latest` tags. The productization image uses a tag that combines the skills version and the nous version or commit SHA. For example, `0.9.1-0.3.0` identifies skills `v0.9.1` and nous `v0.3.0`.
+On a push to `main` that starts CI, the workflow publishes `latest` and the commit SHA for the base image and the `nous-oce` image. Documentation-only branch pushes do not start CI. A version-tag build also publishes the version tag on both the base image and the `nous-oce` image. The productization image uses a tag that combines the skills version and the nous version or commit SHA. For example, `0.9.1-0.3.0` identifies skills `v0.9.1` and nous `v0.3.0`.
+
+The `nous-oce` image is published to `ghcr.io/<owner>/nous-oce` with the same tags as the base image: the commit SHA and `latest` on a push to `main`, the version tag on a version tag build, and `pr-<number>-<sha>` for a pull request from this repository. A release build for the OpenShift profile still pins the base by digest and targets `quay.io/aipcc/base-images/agentic/nous-oce`.
 
 For a pull request from this repository, CI also pushes PR-specific tags. Fork pull requests build images but do not push them. See [CI](ci.md) for the current workflow.
 
@@ -74,4 +76,4 @@ podman build --target nous-oce \
 
 The RHOAI profile selects this image through `images.gateway`. That setting applies to every OpenClaw Agent on one Installation.
 
-CI does not publish this target yet. See task #75 in the epic for the build and publish workflow.
+CI builds this target on every run and publishes it to `ghcr.io/<owner>/nous-oce` with the same tags as the base image. See [tags](#tags). A release build for the OpenShift profile still pins the base by digest and targets `quay.io/aipcc/base-images/agentic/nous-oce`. The quay target is reserved for the AIPCC release flow and is not produced by CI.

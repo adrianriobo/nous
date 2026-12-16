@@ -20,6 +20,8 @@ env:
   # nous-productization is published as a separate image.
   # Tags follow <skills-ref>-<nous-version> so both sides are independently traceable.
   PRODUCTIZATION_IMAGE: ghcr.io/${{ github.repository_owner }}/nous-productization
+  # nous-oce is published as a separate image on GHCR, like the other two.
+  OCE_IMAGE: ghcr.io/${{ github.repository_owner }}/nous-oce
   # renovate: datasource=github-releases depName=NVIDIA/OpenShell
   OPENSHELL_VERSION: "v0.1.12"
   # renovate: datasource=github-releases depName=GoogleContainerTools/container-structure-test
@@ -27,9 +29,9 @@ env:
 
 jobs:
   # ── Build ──────────────────────────────────────────────────────────────────
-  # Builds both image targets (nous, nous-productization), runs structure tests
-  # on the base image, uploads two tar artifacts for downstream jobs, and pushes
-  # to GHCR on non-PR events.
+  # Builds the three image targets (nous, nous-productization, nous-oce), runs
+  # structure tests on the base image and the nous-oce image, uploads tar
+  # artifacts for downstream jobs, and pushes to GHCR on non-PR events.
   build:
     name: Build
     runs-on: ubuntu-26.04
@@ -62,28 +64,43 @@ jobs:
 
       - name: Set image tags
         id: tags
+        env:
+          # GitHub values go through env, not run-block expansion. A tag name
+          # like v$(...) would otherwise run inside the double quotes.
+          SHA: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_IMAGE_NAME: ${{ env.IMAGE }}
+          PROD_IMAGE_NAME: ${{ env.PRODUCTIZATION_IMAGE }}
+          OCE_IMAGE_NAME: ${{ env.OCE_IMAGE }}
         run: |
-          SHA="${{ github.sha }}"
-          BASE="${{ env.IMAGE }}"
-          PROD="${{ env.PRODUCTIZATION_IMAGE }}"
+          SHA="${SHA}"
+          BASE="${BASE_IMAGE_NAME}"
+          PROD="${PROD_IMAGE_NAME}"
           # Read SKILLS_REF from the Containerfile ARG so the tag stays in sync
           # automatically when the default is bumped (e.g. by Renovate).
           SKILLS_REF=$(grep '^ARG SKILLS_REF=' Containerfile | cut -d= -f2)
           echo "skills_ref=${SKILLS_REF}" >> "$GITHUB_OUTPUT"
           # Strip leading 'v' from both sides for cleaner tags (e.g. 0.9.1-0.3.0)
           SKILLS_VER="${SKILLS_REF#v}"
-          if [[ "${{ github.ref_type }}" == "tag" ]]; then
-            VERSION="${{ github.ref_name }}"
+          OCE="${OCE_IMAGE_NAME}"
+          if [[ "${REF_TYPE}" == "tag" ]]; then
+            VERSION="${REF_NAME}"
             NOUS_VER="${VERSION#v}"
             echo "base_tags=${BASE}:${SHA},${BASE}:latest,${BASE}:${VERSION}" >> "$GITHUB_OUTPUT"
             echo "prod_tags=${PROD}:${SKILLS_VER}-${NOUS_VER},${PROD}:latest" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            PR_NUM="${{ github.event.pull_request.number }}"
+            echo "oce_tags=${OCE}:${SHA},${OCE}:latest,${OCE}:${VERSION}" >> "$GITHUB_OUTPUT"
+          elif [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            PR_NUM="${PR_NUMBER}"
             echo "base_tags=${BASE}:pr-${PR_NUM}-${SHA}" >> "$GITHUB_OUTPUT"
             echo "prod_tags=${PROD}:${SKILLS_VER}-pr-${PR_NUM}-${SHA}" >> "$GITHUB_OUTPUT"
+            echo "oce_tags=${OCE}:pr-${PR_NUM}-${SHA}" >> "$GITHUB_OUTPUT"
           else
             echo "base_tags=${BASE}:${SHA},${BASE}:latest" >> "$GITHUB_OUTPUT"
             echo "prod_tags=${PROD}:${SKILLS_VER}-${SHA},${PROD}:latest" >> "$GITHUB_OUTPUT"
+            echo "oce_tags=${OCE}:${SHA},${OCE}:latest" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build nous (base target)
@@ -113,6 +130,19 @@ jobs:
             --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             -f Containerfile .
 
+      - name: Build nous-oce target
+        run: |
+          IFS=',' read -ra TAGS <<< "${{ steps.tags.outputs.oce_tags }}"
+          TAG_ARGS=(-t nous-oce:test)
+          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
+          podman build \
+            --target nous-oce \
+            "${TAG_ARGS[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -f Containerfile .
+
       - name: Cache container-structure-test
         id: cst-cache
         uses: actions/cache@v6
@@ -136,10 +166,21 @@ jobs:
               --image nous:test \
               --config tests/structure-test.yaml
 
+      - name: Run structure tests (nous-oce image)
+        run: |
+          chmod +x container-structure-test-linux-amd64
+          podman system service -t 0 unix:///tmp/podman-oce.sock &
+          sleep 2
+          DOCKER_HOST=unix:///tmp/podman-oce.sock \
+            ./container-structure-test-linux-amd64 test \
+              --image nous-oce:test \
+              --config tests/structure-test-oce.yaml
+
       - name: Export image artifacts
         run: |
           podman save nous:test              -o /tmp/nous-test.tar
           podman save nous:productization-test -o /tmp/nous-productization-test.tar
+          podman save nous-oce:test          -o /tmp/nous-oce-test.tar
 
       - name: Upload base image artifact
         uses: actions/upload-artifact@v7
@@ -155,6 +196,13 @@ jobs:
           path: /tmp/nous-productization-test.tar
           retention-days: 1
 
+      - name: Upload nous-oce image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nous-oce-image
+          path: /tmp/nous-oce-test.tar
+          retention-days: 1
+
       - name: Push images
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
@@ -163,6 +211,9 @@ jobs:
           # nous-productization is a separate image on GHCR
           IFS=',' read -ra PROD_TAGS <<< "${{ steps.tags.outputs.prod_tags }}"
           for t in "${PROD_TAGS[@]}"; do podman push "$t"; done
+          # nous-oce is a separate image on GHCR
+          IFS=',' read -ra OCE_TAGS <<< "${{ steps.tags.outputs.oce_tags }}"
+          for t in "${OCE_TAGS[@]}"; do podman push "$t"; done
 
   # ── Policy validation ──────────────────────────────────────────────────────
   # Creates a real sandbox with each production policy file to confirm OpenShell
