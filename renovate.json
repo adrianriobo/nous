@@ -43,6 +43,11 @@
       "matchPackageNames": ["quay.io/aipcc/base-images/agentic/oce-runtime"],
       "versioning": "loose",
       "ignoreUnstable": false
+    },
+    {
+      "description": "OpenShell v0.1.13 dropped deb/rpm/snap packages; the installer tells you to pin an earlier release. Remove this rule when Linux packages return.",
+      "matchPackageNames": ["NVIDIA/OpenShell"],
+      "allowedVersions": "<0.1.13"
     }
   ]
 }
