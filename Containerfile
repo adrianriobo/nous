@@ -224,6 +224,51 @@ ENV OPENCLAW_GATEWAY_PORT=8080
 ENTRYPOINT ["/usr/bin/tini", "-s", "-e", "143", "--"]
 CMD ["/usr/local/bin/nous-gateway"]
 
+# ── nous-oce-productization: nous-oce + productization-skills ─────────────────
+# Build with: podman build --target nous-oce-productization -t nous-oce-productization .
+#
+# OCE skills are loaded from `skills.load.extraDirs`, so the skills repo lands
+# at /opt/productization-skills (world-readable). Point the Agent
+# Configuration at that path:
+#   skills: { load: { extraDirs: ["/opt/productization-skills"] } }
+FROM nous-oce AS nous-oce-productization
+USER 0
+
+ARG NAME=nous-oce-productization
+ARG SUMMARY="nous agent runtime on OpenClaw Enterprise with productization tools"
+
+LABEL name="${NAME}" \
+      com.redhat.component="${NAME}-container" \
+      summary="${SUMMARY}" \
+      description="${SUMMARY}" \
+      io.k8s.display-name="${SUMMARY}" \
+      io.k8s.description="${SUMMARY}" \
+      io.openshift.tags="hummingbird openclaw nous ${NAME}" \
+      distribution-scope="authoritative-source-only"
+
+# Copy skills repo (preserves tools/ sibling layout so relative paths in
+# SKILL.md remain valid) and all successfully-installed tool binaries.
+COPY --from=skills-builder /productization-skills /opt/productization-skills
+COPY --from=skills-builder /opt/nous-tools/ /usr/local/bin/
+# The OCE base image has no package manager.
+# uv (copied above) can manage a self-contained Python installation.
+# UV_PYTHON_INSTALL_DIR puts it in /opt so it survives across layers and is
+# readable by user 1000.
+RUN UV_PYTHON_INSTALL_DIR=/opt/uv-python uv python install 3.12 \
+    && PYTHON_BIN=$(UV_PYTHON_INSTALL_DIR=/opt/uv-python uv python find 3.12) \
+    && find /opt/uv-python -name EXTERNALLY-MANAGED -delete \
+    && ln -sf "$PYTHON_BIN" /usr/local/bin/python3 \
+    && ln -sf "$PYTHON_BIN" /usr/local/bin/python \
+    && "$PYTHON_BIN" -m ensurepip --upgrade \
+    && ln -sf "$(dirname "$PYTHON_BIN")/pip3" /usr/local/bin/pip3 \
+    && chmod -R a+rX /opt/uv-python /opt/productization-skills
+
+USER node
+WORKDIR /app
+ENV HOME=/home/node
+ENV AGENT_NAME=openclaw
+ENV OPENCLAW_GATEWAY_PORT=8080
+
 # ── nous-productization: nous + productization-skills ─────────────────────────
 # Build with: podman build --target nous-productization -t nous:productization .
 FROM nous AS nous-productization
