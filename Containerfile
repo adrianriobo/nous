@@ -36,7 +36,13 @@ RUN dnf install -y --allowerasing --setopt=install_weak_deps=False \
         for f in "$src"/*/install.sh; do \
           name=$(basename "$(dirname "$f")"); \
           echo "[nous-build] installing: $name"; \
-          if ! bash "$f"; then \
+          ok=""; \
+          for attempt in 1 2 3; do \
+            if bash "$f"; then ok=1; break; fi; \
+            echo "[nous-build] attempt $attempt failed for $name"; \
+            sleep 5; \
+          done; \
+          if [ -z "$ok" ]; then \
             case " ${TOOL_FAILURE_ALLOWLIST} " in \
               *" $name "*) \
                 echo "[nous-build] allowed failure: $name (see TOOL_FAILURE_ALLOWLIST)";; \
