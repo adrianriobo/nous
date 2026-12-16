@@ -87,13 +87,15 @@ pi writes its own title after the extension writes the custom title. The extensi
 
 ## Self review
 
-The `self-review` extension adds one reminder when a run changes a file and no `code_review` call ran. The reminder arrives at the last boundary, before the final answer. It tells the agent to review the diff, to fix the blocking findings, and to answer after that.
+The `self-review` extension adds one reminder when a run changes a file in a pull request repository and no `code_review` call ran. The reminder arrives at the last boundary, before the final answer. It tells the agent to review the diff, to fix the blocking findings, and to answer after that.
 
-The extension records a baseline at the start of each request: `git rev-parse HEAD` and `git status --porcelain`. A run is a change when the baseline differs at the end, or when `edit` or `write` succeeded. A dirty file from an earlier session is part of the baseline, so it does not start a reminder.
+A repository opts in with a `.nous-self-review` file at its top level. Add the file to `.git/info/exclude` to keep it out of the pull request diff. Scratch work, documents, wiki and journal edits, and evaluation clones stay out of scope. They do not get a reminder.
+
+The extension records a baseline at the start of each request: `git rev-parse HEAD` and `git status --porcelain`. A run is a change when the baseline differs at the end, or when `edit` or `write` succeeded. A dirty file from an earlier session is part of the baseline, so it does not start a reminder. The gate reads the marker at the end of the run. An untracked marker shows in `git status --porcelain` as a change, so add it to `.git/info/exclude`. An excluded marker then never starts a reminder by itself.
 
 The reminder is not a hard block. Pi cannot stop the answer. The extension requests one continuation, and it does not repeat the reminder in the same run. A review is one check. It does not guarantee correct code. See [architecture](architecture.md#built-in-tools).
 
-Set `NOUS_SELF_REVIEW=off` to disable the reminder. The default value is `auto`. A handler error writes one line to stderr and does not stop the run.
+Set `NOUS_SELF_REVIEW=off` to disable the reminder everywhere. Set `NOUS_SELF_REVIEW=always` to restore the reminder for every directory. The default value is `auto`, which scopes the reminder to marked pull request repositories. A handler error writes one line to stderr and does not stop the run.
 
 ## Private certificate authority
 

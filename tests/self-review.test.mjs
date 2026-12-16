@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -24,7 +24,7 @@ function harness() {
       handlers[name] = fn;
     },
   });
-  const call = (name, event = {}, ctx = { cwd: tmpdir() }) => handlers[name]?.(event, ctx);
+  const call = (name, event = {}, ctx = { cwd: prDir ?? tmpdir() }) => handlers[name]?.(event, ctx);
   return { handlers, call };
 }
 
@@ -32,9 +32,11 @@ async function tempDir() {
   return await mkdtemp(join(tmpdir(), "nous-self-review-"));
 }
 
-// A repository with one commit on `main`.
-async function tempRepo() {
+// A repository with one commit on `main`. Marked as a pull request
+// repository by default, because the reminder only applies there.
+async function tempRepo({ marker = true } = {}) {
   const dir = await tempDir();
+  if (marker) await writeFile(join(dir, ".nous-self-review"), "");
   const git = (...args) =>
     execFileSync("git", args, {
       cwd: dir,
@@ -54,6 +56,19 @@ async function tempRepo() {
   return { dir, git };
 }
 
+// Shared pull request repository for the harness. The settle gate reads
+// the marker at the top level, so the tests that expect a reminder run here.
+let prDir = null;
+
+before(async () => {
+  const { dir } = await tempRepo();
+  prDir = dir;
+});
+
+after(async () => {
+  if (prDir) await rm(prDir, { recursive: true, force: true });
+});
+
 // The settle result carries the reminder only when the extension decided to.
 function reminderOf(result) {
   if (!result) return null;
@@ -62,11 +77,29 @@ function reminderOf(result) {
   return mine.length === 1 && result.continue === true ? mine[0] : null;
 }
 
-test("reviewEnabled is on by default and off only for the off value", () => {
-  assert.equal(reviewEnabled({}), true);
-  assert.equal(reviewEnabled({ [MODE_VARIABLE]: "auto" }), true);
-  assert.equal(reviewEnabled({ [MODE_VARIABLE]: " OFF " }), false);
-  assert.equal(reviewEnabled({ [MODE_VARIABLE]: "off" }), false);
+test("reviewEnabled scopes the reminder to pull request repositories", async () => {
+  const bare = await tempRepo({ marker: false });
+  const marked = await tempRepo();
+  const outside = await tempDir();
+  try {
+    // Default and explicit auto need the marker, even in a repository.
+    assert.equal(reviewEnabled({}, bare.dir), false);
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: "auto" }, bare.dir), false);
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: "unknown" }, bare.dir), false);
+    assert.equal(reviewEnabled({}, outside), false);
+    // A marked pull request repository enables the reminder.
+    assert.equal(reviewEnabled({}, marked.dir), true);
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: "auto" }, marked.dir), true);
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: " OFF " }, marked.dir), false);
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: "off" }, marked.dir), false);
+    // always restores the old behavior everywhere.
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: "always" }, bare.dir), true);
+    assert.equal(reviewEnabled({ [MODE_VARIABLE]: "always" }, outside), true);
+  } finally {
+    await rm(bare.dir, { recursive: true, force: true });
+    await rm(marked.dir, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
 });
 
 test("readSnapshot returns null outside a Git repository", async () => {
@@ -122,7 +155,7 @@ test("an edit without a review adds one reminder", async () => {
   assert.ok(reminder, "the extension must add a reminder");
   assert.equal(reminder.type, "custom_message");
   assert.equal(reminder.display, false);
-  assert.match(reminder.content, /changed files and no review ran/);
+  assert.match(reminder.content, /pull request repository and no review ran/);
   assert.match(reminder.content, /repo-relative paths/);
 });
 
@@ -214,7 +247,7 @@ test("the bash heuristic finds a mutating command", () => {
   assert.equal(looksMutating(undefined), false);
 });
 
-test("a mutating shell command outside a repository adds a reminder", async () => {
+test("a mutating shell command in a pull request repository adds a reminder", async () => {
   const { call } = harness();
   await call("input", { text: "Patch the file" });
   await call("tool_execution_end", {
@@ -225,15 +258,36 @@ test("a mutating shell command outside a repository adds a reminder", async () =
   assert.ok(reminderOf(await call("agent_before_settle")));
 });
 
+test("a mutating shell command outside a pull request repository adds no reminder", async () => {
+  const dir = await tempDir();
+  try {
+    const { call } = harness();
+    await call("input", { text: "Patch the file" }, { cwd: dir });
+    await call("tool_execution_end", {
+      toolName: "bash",
+      isError: false,
+      args: { command: "sed -i 's/a/b/' notes.txt" },
+    });
+    assert.equal(reminderOf(await call("agent_before_settle", {}, { cwd: dir })), null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a read-only shell command outside a repository adds no reminder", async () => {
-  const { call } = harness();
-  await call("input", { text: "Look at the file" });
-  await call("tool_execution_end", {
-    toolName: "bash",
-    isError: false,
-    args: { command: "cat notes.txt" },
-  });
-  assert.equal(reminderOf(await call("agent_before_settle")), null);
+  const dir = await tempDir();
+  try {
+    const { call } = harness();
+    await call("input", { text: "Look at the file" }, { cwd: dir });
+    await call("tool_execution_end", {
+      toolName: "bash",
+      isError: false,
+      args: { command: "cat notes.txt" },
+    });
+    assert.equal(reminderOf(await call("agent_before_settle", {}, { cwd: dir })), null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("a new file in the repository adds a reminder", async () => {
