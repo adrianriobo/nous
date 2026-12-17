@@ -1,15 +1,19 @@
 // Self-review helpers. The extension asks for one code review when a run
-// changes a file. These functions hold no pi state, so the tests call them
-// directly. The Git snapshot is the truth for a change. A tool call is a
-// second signal, because edit and write also work outside a repository.
+// changes a file in a repository where we create pull requests. These
+// functions hold no pi state, so the tests call them directly. The Git
+// snapshot is the truth for a change. A tool call is a second signal,
+// because edit and write also work outside a repository.
 
 import { execFileSync } from "child_process";
+import { existsSync } from "fs";
+import { join } from "path";
 
 export const MODE_VARIABLE = "NOUS_SELF_REVIEW";
+export const PR_REPO_MARKER = ".nous-self-review";
 export const REMINDER_TYPE = "nous-self-review";
 
 export const REMINDER_TEXT = [
-  "The run changed files and no review ran.",
+  "The run changed files in a pull request repository and no review ran.",
   "Run the self-review now.",
   "Use repo-relative paths.",
   "Fix the blocking findings.",
@@ -30,9 +34,51 @@ export interface RunState {
   reminded: boolean;
 }
 
-/** `NOUS_SELF_REVIEW=off` disables the reminder. The default value is `auto`. */
-export function reviewEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return String(env?.[MODE_VARIABLE] ?? "").trim().toLowerCase() !== "off";
+/**
+ * Review scope from the environment.
+ * - `off`: no reminder, not even in a pull request repository.
+ * - `always`: reminder in every directory (the old behavior).
+ * - `auto` (default): reminder only in a git repository that carries the
+ *   PR_REPO_MARKER file at its top level. That file marks a repository in
+ *   which we create pull requests. Add it to `.git/info/exclude` to keep it
+ *   out of the pull request diff.
+ */
+export function reviewMode(env: Record<string, string | undefined> = process.env): string {
+  const value = String(env?.[MODE_VARIABLE] ?? "").trim().toLowerCase();
+  if (value === "off" || value === "always") return value;
+  return "auto";
+}
+
+/** Top level of the git working tree that contains `cwd`, or null outside a repository. */
+export function repoToplevel(cwd: string): string | null {
+  try {
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+/** True when `cwd` is in a git repository marked for pull request review. */
+export function isPrReviewRepo(cwd: string): boolean {
+  const top = repoToplevel(cwd);
+  if (!top) return false;
+  return existsSync(join(top, PR_REPO_MARKER));
+}
+
+/** True when a review applies to the current directory. */
+export function reviewEnabled(
+  env: Record<string, string | undefined> = process.env,
+  cwd: string = process.cwd(),
+): boolean {
+  const mode = reviewMode(env);
+  if (mode === "off") return false;
+  if (mode === "always") return true;
+  return isPrReviewRepo(cwd);
 }
 
 /** Read HEAD and the working tree. Return null outside a Git repository. */

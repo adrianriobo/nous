@@ -2,6 +2,16 @@
 
 nous extends [pi](https://github.com/earendil-works/pi) with an EnMaaS provider, a virtual model router, and tools. The extension lives in [`context/router/`](../context/router/).
 
+## System overview
+
+<p align="center">
+  <img src="../assets/diagrams/system-overview.svg" alt="Diagram: the nous runtime contains the main session, the router, built-in tools, and subagent processes. External systems are the EnMaaS gateway, search and MCP servers, and Slack." width="100%"/>
+</p>
+
+A child uses its fixed model through EnMaaS. It does not use `router/auto`. A child and the main session share the filesystem, operating-system identity, and network policy. The child tool list is not a security sandbox.
+
+OpenShell can apply a network policy around the runtime. A plain Podman run does not apply that policy. See [network boundary](#network-boundary).
+
 ## Model routing
 
 The default session model is `router/auto`. At startup, nous queries the EnMaaS model list. It keeps the listed tier candidates and the locally pinned hosted models. If discovery fails, it uses the configured fallback tiers.
@@ -25,7 +35,7 @@ Set `NOUS_PAID_ESCALATION=off` to keep automatic routing on hosted models. In th
 
 A manual selection can always use a paid model. A `high` thinking level selects the last tier. A `/model` selection uses the model that you choose. The advanced subagent keeps its own confirmation. Check gateway billing limits before you enable automatic escalation.
 
-The hosted models are pinned because the gateway model list can omit them. For a new route, `low`, `medium`, and `high` thinking selections map to tier positions. The router passes thinking as `off` to the selected model. The gateway provides the actual billing information; pi's catalog reports zero cost. The router uses the Responses API for OpenAI-family models. The hosted models use chat completions.
+The hosted models are pinned because the gateway model list can omit them. For a new route, `low`, `medium`, and `high` thinking selections map to tier positions. The router passes thinking as `off` to the selected model. The catalog maps `off` to `reasoning_effort: "none"` for Inkling 2 Small, so pi sends the field on the wire instead of nothing. Without the map, pi sends no `reasoning_effort` and the gateway applies the model default, which thinks. `none` only conditions Inkling toward no reasoning. It is not a hard constraint: internal testing on 2026-12-15 measured 0 thinking tokens in a minority of runs, and the model thinks with a full pi system prompt and tools. Do not use Inkling 2 Small as a latency-critical classifier. GLM 5.3 is the most think-free hosted model with `none` (27 of 30 zero-reasoning runs on simple prompts at temperature 0, measured 2026-12-15). It is not a hard off: `none` maps to low reasoning, and reasoning prompts still think. GLM keeps thinking in the plan phase. A dedicated auto-mode safety classifier is under evaluation for this use case; until it ships, a non-thinking classifier on this gateway is best-effort, not guaranteed. Test this against the gateway before you rely on it for classification. The gateway provides the actual billing information; pi's catalog reports zero cost. The router uses the Responses API for OpenAI-family models. The hosted models use chat completions.
 
 The router's phase and complexity decisions are heuristics. Trivial requests have fewer than 20 words and no matching technical keyword. A tool call that can change files can switch a continuation to the implementation phase. A shell command that only reads files does not switch the phase. The implementation phase keeps the small model for the rest of the user turn. A very complex request has at least 120 words and a design keyword, or at least 60 words and four file names. These rules do not guarantee the best model for every task. See [`model.ts`](../context/router/model.ts) and [`enmaas.ts`](../context/router/enmaas.ts) for the current rules and catalog.
 
@@ -45,7 +55,7 @@ A child shares the parent filesystem, operating-system identity, and network pol
 | MCP discovery | Register tools from configured HTTP MCP servers. See [MCP servers](mcp.md). |
 | rtk-oss | Compress supported shell command output before pi receives it. Savings depend on the command and output. |
 | Session journal | Write each request and each tool call to `/workspace/journal.md`. Resume after a container restart. See [journal](journal.md). |
-| Self review | Add one reminder at the last boundary when a run changes a file and no review ran. Set `NOUS_SELF_REVIEW=off` to disable it. See [self review](running.md#self-review). |
+| Self review | Add one reminder at the last boundary when a run changes a file in a pull request repository and no review ran. A repository opts in with a `.nous-self-review` file at its top level. `NOUS_SELF_REVIEW=off` disables the reminder; `always` restores the old behavior everywhere. See [self review](running.md#self-review). |
 
 The image also includes [`context/APPEND_SYSTEM.md`](../context/APPEND_SYSTEM.md). It provides common instructions for communication, work locations, wiki search, code review, self review, and the session journal. Task-specific instructions can add context.
 

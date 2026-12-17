@@ -1,11 +1,13 @@
 // Self-review extension. An implementation run can reach the final answer
 // without a review: the instruction alone is easy to skip. This extension adds
 // one reminder at the last actionable boundary (`agent_before_settle`) when a
-// run changed a file and no `code_review` call ran. The reminder is not a hard
-// block; pi requests one continuation only.
-//
-// `NOUS_SELF_REVIEW=off` disables the reminder. A handler error never stops a
-// run: the extension reports one line on stderr and continues.
+// run changed a file in a repository where we create pull requests and no
+// `code_review` call ran. A repository opts in with a `.nous-self-review`
+// file at its top level. `NOUS_SELF_REVIEW=off` disables the reminder.
+// `NOUS_SELF_REVIEW=always` restores the reminder for every directory.
+// The reminder is not a hard block; pi requests one continuation only.
+// A handler error never stops a run: the extension reports one line on stderr
+// and continues.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
@@ -80,7 +82,7 @@ export default function registerSelfReview(pi: ExtensionAPI) {
   pi.on("agent_before_settle", async (event, ctx) => {
     let remind = false;
     guarded("agent_before_settle", () => {
-      if (!reviewEnabled(process.env)) return;
+      if (!reviewEnabled(process.env, ctx.cwd)) return;
       const current = readSnapshot(ctx.cwd);
       if (!needsReminder(state, current)) return;
       state = markReminded(state);

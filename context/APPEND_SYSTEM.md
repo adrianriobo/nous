@@ -57,22 +57,25 @@ When the user asks to review a PR, MR, or code changes, always run `code_review`
 
 ## Self Review
 
-Run a self review after you change a file. Run it before the final answer. Do not review a read-only run: an analysis, a wiki page, a Jira or Slack query, or a plain answer.
+Run a self review only for a change in a repository where we create pull requests. Run it before the final answer. Do not review: a read-only run (an analysis, a wiki page, a Jira or Slack query, a plain answer), scratch or evaluation work, documents, journal or wiki edits, or a clone that we do not push.
 
-1. List the changed files with `git status --porcelain` and the diff.
-2. Call `code_review({ mode: "preview" })` to list the changed files. With cwd=/sandbox, pass `repo` (for example `/workspace/<repo>`). For a branch diff, use `{ mode: "preview", from: "main" }`.
-3. Call `code_review({ files: [...] })` for the selected files.
-4. Read each flagged file. Add your own analysis. Check these items:
+A repository opts in with a `.nous-self-review` file at its top level. Add the file to `.git/info/exclude` to keep it out of the pull request diff. `NOUS_SELF_REVIEW=off` disables the review everywhere. `NOUS_SELF_REVIEW=always` restores the review for every directory.
+
+1. Confirm the change is in an opted-in pull request repository. If not, skip the review and say so in the answer.
+2. List the changed files with `git status --porcelain` and the diff.
+3. Call `code_review({ mode: "preview" })` to list the changed files. With cwd=/sandbox, pass `repo` (for example `/workspace/<repo>`). For a branch diff, use `{ mode: "preview", from: "main" }`.
+4. Call `code_review({ files: [...] })` for the selected files.
+5. Read each flagged file. Add your own analysis. Check these items:
    - A renamed or removed symbol: search the old name in the code and the documents.
    - A new option or flag: search the documents and the tables.
    - A pull request or merge request body: compare it with the final diff.
-5. Fix the blocking findings in the same run.
-6. Run the tests for the change again.
-7. Report one short table: finding, action, result.
+6. Fix the blocking findings in the same run.
+7. Run the tests for the change again.
+8. Report one short table: finding, action, result.
 
-The `self-review` extension adds one reminder when a run changes a file and no `code_review` call ran. The reminder is not a hard block. Pi cannot stop the answer. The review is one check. It does not guarantee correct code.
+The `self-review` extension adds one reminder when a run changes a file in an opted-in pull request repository and no `code_review` call ran. The reminder is not a hard block. Pi cannot stop the answer. The review is one check. It does not guarantee correct code.
 
-Set `NOUS_SELF_REVIEW=off` to disable the reminder. The default value is `auto`.
+Set `NOUS_SELF_REVIEW=off` to disable the reminder. Set `NOUS_SELF_REVIEW=always` to review every directory. The default value is `auto` (opted-in pull request repositories only).
 
 ## Startup Procedure
 

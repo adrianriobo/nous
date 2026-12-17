@@ -2,18 +2,18 @@
 
 [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) runs on pull requests to `main`, pushes to `main`, and version tags. Changes only to Markdown files or `docs/` do not start CI on pull requests or branch pushes. A mixed change starts CI. Version tags still start CI, regardless of the changed files.
 
-The build job creates both image targets. It runs container structure tests and uploads image artifacts for the other jobs. If branch protection requires these checks, a skipped workflow can leave them pending. Review required checks before you enable branch protection.
+The build job creates the four image targets: `nous`, `nous-productization`, `nous-oce`, and `nous-oce-productization`. It runs container structure tests on the base image and the two `nous-oce` images and uploads image artifacts for the other jobs. If branch protection requires these checks, a skipped workflow can leave them pending. Review required checks before you enable branch protection.
 
 | Check | Purpose |
 |---|---|
-| Build | Build both images and check the base image structure. |
+| Build | Build the four images and check the base image and the two `nous-oce` images structure. |
 | Policy Validation | Validate the OpenShell policies and the helper script. |
 | Functional — Smoke Test | Run pi in the base image against a mock EnMaaS server. |
 | Subagents — Model and Safety Tests | Test subagent roles and limits in the base image. |
 | Router — Model Selection Tests | Test hosted routing, paid escalation, and retries in the base image. |
 | Code Review — Tool Tests | Test the code_review tool repository resolution and argument handling in the base image. |
 | Journal — Record and Resume Tests | Test journal records, status changes, and resume in the base image. |
-| Self Review — Extension Tests | Test the one-reminder rule, the run baseline, and the error guard in the base image. |
+| Self Review — Extension Tests | Test the one-reminder rule, the run baseline, the pull request repository scope, and the error guard in the base image. |
 | Title — Window Title Tests | Test `NOUS_TITLE` and the `/title` command in the base image. |
 | MCP — Tool Discovery | Test MCP discovery with mock servers. |
 | Skills — Productization Image | Check productization skills, base utilities, and selected tools. |
@@ -21,7 +21,7 @@ The build job creates both image targets. It runs container structure tests and 
 | OpenShell — Helper Script | Run `scripts/nous-openshell.sh` against a local registry and a mock EnMaaS server. |
 | Wiki — OKF 2.0 Integration | Test wiki search and ingestion. |
 
-CI publishes both images on pushes to `main` and version tags. It also publishes PR-specific tags for pull requests from this repository. Fork pull requests do not push images. See [images](images.md#tags).
+CI publishes the four images on pushes to `main` and version tags. The `nous-oce` image goes to `ghcr.io/<owner>/nous-oce` with the same tag rules as the base image. The `nous-oce-productization` image goes to `ghcr.io/<owner>/nous-oce-productization` with the productization tag scheme. CI also publishes PR-specific tags for pull requests from this repository. Fork pull requests do not push images. See [images](images.md#tags).
 
 ## OpenShell helper script test
 
