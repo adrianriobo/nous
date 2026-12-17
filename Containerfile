@@ -107,6 +107,7 @@ RUN dnf install -y --allowerasing --setopt=install_weak_deps=False \
     && cmake -S /whisper.cpp -B /whisper.cpp/build \
          -DCMAKE_BUILD_TYPE=Release \
          -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++" \
+         -DGGML_NATIVE=OFF \
          -DGGML_OPENMP=OFF \
          -DWHISPER_BUILD_TESTS=OFF \
          -DWHISPER_BUILD_EXAMPLES=ON \
