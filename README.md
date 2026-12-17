@@ -39,7 +39,7 @@ Everything you need inside one `podman run`:
 - **Rule-based code review.** [Alibaba open-code-review](https://github.com/alibaba/open-code-review) marks findings; the agent verifies them in the code. See [running](docs/running.md#self-review).
 - **A journal that resumes.** The journal records each request and its outcome in `/workspace/journal.md`. Pick up where you left off after a restart.
 - **OpenShell egress policies.** Pin what the agent may reach on the network. See [OpenShell](docs/openshell.md).
-- **Voice input.** Talk to nous instead of typing. The image records through the host audio socket and transcribes locally with whisper.cpp or an OpenAI-compatible endpoint. `/voice` toggles recording; the transcript arrives as your next message. See [voice input](docs/voice.md).
+- **Voice input.** Talk to nous instead of typing. The image records through the host audio socket and transcribes via a shared STT service or local whisper.cpp. `/voice` toggles recording; `nous-voice toggle` binds push-to-talk to any hotkey; the transcript arrives as your next message. See [voice input](docs/voice.md).
 
 Need the platform toolchain too? Use `ghcr.io/adrianriobo/nous-productization` — it adds the [productization skills](https://github.com/opendatahub-io/productization-skills), Python, and the engineering CLIs (`gh`, `glab`, `kubectl`, `tkn`, `acli`, `gws`) on top of the base image.
 

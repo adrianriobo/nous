@@ -193,6 +193,17 @@ test("/voice toggles recording on and off and transcribes on stop", async () => 
   }
 });
 
+test("a socket line starting with / is dispatched as a command (push-to-talk)", async () => {
+  const { pi, calls } = makePi();
+  registerVoice(pi);
+
+  const reply = await sendLine("/voice\n");
+  assert.equal(reply, "command\n");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].text, "/voice");
+  assert.equal(calls[0].opts?.expandPromptTemplates, true);
+});
+
 test("/voice-status reports the listening socket", async () => {
   const { pi, commands } = makePi();
   registerVoice(pi);

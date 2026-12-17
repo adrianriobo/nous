@@ -98,13 +98,18 @@ export default function registerVoice(pi: ExtensionAPI) {
   };
 
   const deliver = (text: string): string => {
+    // A socket line that starts with "/" is dispatched as an extension
+    // command (for example "/voice" from a host push-to-talk hotkey) —
+    // expandPromptTemplates runs the command without an LLM turn.
+    const isCommand = text.startsWith("/");
+    const options = isCommand ? { expandPromptTemplates: true } : undefined;
     try {
-      pi.sendUserMessage(text);
-      return "ok";
+      pi.sendUserMessage(text, options);
+      return isCommand ? "command" : "ok";
     } catch {
       // Agent mid-turn; queue the text after it finishes.
       try {
-        pi.sendUserMessage(text, { deliverAs: "followUp" });
+        pi.sendUserMessage(text, { ...options, deliverAs: "followUp" });
         return "queued";
       } catch (error) {
         return `error: ${(error as Error).message}`;

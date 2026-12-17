@@ -1,0 +1,54 @@
+# deploy/voice-stt.compose.yaml
+#
+# Optional shared speech-to-text service for nous voice input (Path C in
+# docs/voice.md). One service serves every nous container and OpenShell
+# sandbox on the host — the model stays hot and the RAM is paid once.
+#
+# The only contract nous needs: POST /v1/audio/transcriptions in the OpenAI
+# shape (multipart wav in, {"text": "..."} out). Any server that speaks it
+# works. The default below uses speaches, which ships it; the faster-whisper
+# server is an equivalent alternative.
+#
+# Pin a version or digest for release use. Verify the current tag and the
+# arguments against the server's documentation before production use —
+# server CLIs change and this file cannot pin them for you.
+
+services:
+  stt:
+    # speaches — https://github.com/speaches-ai/speaches
+    image: ghcr.io/speaches-ai/speaches:latest
+    container_name: nous-stt
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - stt-models:/models
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+    restart: unless-stopped
+    # Uncomment to run on a GPU:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # Alternative: fedirr/faster-whisper-server (Docker Hub) — same contract,
+  # different CLI. Uncomment and adapt:
+  #   image: fedirr/faster-whisper-server:latest
+  #   command: ["--model", "Systran/faster-whisper-large-v3", "--compute_type", "int8", "--host", "0.0.0.0", "--port", "8000"]
+
+volumes:
+  stt-models: {}
+
+# Wire it into nous (Path C):
+#   podman run --rm -it \
+#     -e NOUS_VOICE_STT_URL=http://host.containers.internal:8000/v1/audio/transcriptions \
+#     --env ENMAAS_BASE_URL --env ENMAAS_API_KEY \
+#     ghcr.io/adrianriobo/nous:latest
+#
+# Then `/voice` uses the service instead of whisper-cli.

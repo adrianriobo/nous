@@ -12,6 +12,7 @@
 # Usage:
 #   nous-voice [--seconds N] [--dry-run]   record, transcribe, inject
 #   nous-voice inject --file <transcript>  skip capture and STT; inject the file
+#   nous-voice toggle                     toggle /voice in the session (push-to-talk)
 #   nous-voice --help
 #
 # Configuration (environment):
@@ -55,6 +56,7 @@ while [ $# -gt 0 ]; do
     --seconds) SECONDS_LIMIT="${2:?--seconds needs a value}"; shift 2 ;;
     --socket) SOCKET="${2:?--socket needs a value}"; shift 2 ;;
     inject) MODE=inject; shift ;;
+    toggle) MODE=toggle; shift ;;
     --file) FILE="${2:?--file needs a value}"; shift 2 ;;
     *) ARGS+=("$1"); shift ;;
   esac
@@ -100,6 +102,12 @@ transcribe() {
 }
 
 # ── injection ────────────────────────────────────────────────────────────────
+toggle() {
+  # A push-to-talk hotkey runs `nous-voice toggle`. The session extension
+  # receives "/voice" and toggles recording.
+  inject "/voice"
+}
+
 inject() {
   local text="$1"
   command -v python3 >/dev/null 2>&1 || die "python3 is required"
@@ -116,12 +124,16 @@ s.connect(sys.argv[1])
 s.sendall(sys.argv[2].encode("utf-8"))
 s.shutdown(socket.SHUT_WR)
 out = s.recv(64).decode("utf-8", "replace").strip()
-sys.exit(0 if out in ("ok", "queued") else 1)
+sys.exit(0 if out in ("ok", "queued", "command") else 1)
 PY
 }
 
 # ── main ─────────────────────────────────────────────────────────────────────
 main() {
+  if [ "$MODE" = "toggle" ]; then
+    toggle
+    return
+  fi
   if [ "$MODE" = "inject" ]; then
     [ -n "$FILE" ] || die "inject needs --file <transcript.txt>"
     [ -f "$FILE" ] || die "no such file: $FILE"
