@@ -65,6 +65,25 @@ fileExistenceTests:
     path: "/sandbox/.pi/agent/extensions/title/index.ts"
     shouldExist: true
 
+  - name: "voice extension entry point"
+    path: "/sandbox/.pi/agent/extensions/voice/index.ts"
+    shouldExist: true
+
+  - name: "parec wrapper (audio utilities)"
+    path: "/usr/local/bin/parec"
+    shouldExist: true
+    permissions: "-rwxr-xr-x"
+
+  - name: "arecord wrapper (audio utilities)"
+    path: "/usr/local/bin/arecord"
+    shouldExist: true
+    permissions: "-rwxr-xr-x"
+
+  - name: "whisper-cli"
+    path: "/usr/local/bin/whisper-cli"
+    shouldExist: true
+    permissions: "-rwxr-xr-x"
+
 fileContentTests:
   # The base image launcher satisfies file existence. Check the content, so a
   # moved pi install root fails here and not in the runtime tests.
@@ -133,6 +152,10 @@ commandTests:
       - "1001"
 
   # Hummingbird OS has no package manager and no base utilities. These checks
+  - name: "audio utilities and whisper-cli are on PATH"
+    command: "bash"
+    args: ["-c", "command -v pactl parec arecord whisper-cli"]
+
   # guard issue #52: an agent must find each utility with `command -v`.
   - name: "base utilities are on PATH"
     command: "bash"

@@ -505,7 +505,42 @@ jobs:
             --entrypoint /bin/bash \
             -v "$PWD:/workspace/nous:ro,z" \
             -w /workspace/nous \
-            nous:test -c 'node --test --test-timeout=30000 tests/self-review.test.mjs'
+            nous:test -c 'node --test --test-timeout=10000 tests/self-review.test.mjs'
+
+  # ── Voice tests ────────────────────────────────────────────────────────────
+  # Checks that the voice extension injects transcribed text as a user
+  # message, and that the host helper records, transcribes, and injects.
+  # Both use mocks; no microphone is needed.
+  voice-tests:
+    name: Voice — Extension and Script Tests
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download image artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: nous-image
+          path: /tmp
+
+      - name: Load image
+        run: podman load -i /tmp/nous-test.tar
+
+      - name: Run extension tests in the image
+        run: |
+          podman run --rm \
+            --entrypoint /bin/bash \
+            -v "$PWD:/workspace/nous:ro,z" \
+            -w /workspace/nous \
+            nous:test -c 'node --test --test-timeout=10000 tests/voice.test.mjs'
+
+      - name: Run host script tests
+        run: bash tests/voice-script.test.sh
 
   # ── Window title tests ─────────────────────────────────────────────────────
   title-tests:
