@@ -14,6 +14,7 @@ The build job creates the four image targets: `nous`, `nous-productization`, `no
 | Journal — Record and Resume Tests | Test journal records, status changes, and resume in the base image. |
 | Self Review — Extension Tests | Test the one-reminder rule, the run baseline, the pull request repository scope, and the error guard in the base image. |
 | Voice — Extension and Script Tests | Test the voice extension (socket injection, STT, command handling) and the host helper (record, transcribe, inject) with mocks. No microphone is needed. |
+| Voice — Integration Test (mock EnMaaS) | Run the real extension inside the image against the mock gateway: inject through the socket, the agent answers, the session settles. No microphone is needed. |
 | Title — Window Title Tests | Test `NOUS_TITLE` and the `/title` command in the base image. |
 | MCP — Tool Discovery | Test MCP discovery with mock servers. |
 | Skills — Productization Image | Check productization skills, base utilities, and selected tools. |

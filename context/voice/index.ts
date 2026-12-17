@@ -101,19 +101,23 @@ export default function registerVoice(pi: ExtensionAPI) {
     // A socket line that starts with "/" is dispatched as an extension
     // command (for example "/voice" from a host push-to-talk hotkey) —
     // expandPromptTemplates runs the command without an LLM turn.
+    //
+    // deliverAs "followUp" is always set: pi rejects sendUserMessage while
+    // it is streaming ("Agent is already processing") and the bound API
+    // reports failures only as extension errors, not exceptions. With
+    // followUp the message starts a turn when the agent is idle and queues
+    // after the current turn when it is not — the correct behavior for
+    // voice input either way.
     const isCommand = text.startsWith("/");
-    const options = isCommand ? { expandPromptTemplates: true } : undefined;
+    const options = {
+      deliverAs: "followUp" as const,
+      ...(isCommand ? { expandPromptTemplates: true } : {}),
+    };
     try {
       pi.sendUserMessage(text, options);
       return isCommand ? "command" : "ok";
-    } catch {
-      // Agent mid-turn; queue the text after it finishes.
-      try {
-        pi.sendUserMessage(text, { ...options, deliverAs: "followUp" });
-        return "queued";
-      } catch (error) {
-        return `error: ${(error as Error).message}`;
-      }
+    } catch (error) {
+      return `error: ${(error as Error).message}`;
     }
   };
 
@@ -134,37 +138,48 @@ export default function registerVoice(pi: ExtensionAPI) {
   };
 
   // ── unix socket listener (host helper path) ───────────────────────────────
-  try {
-    if (existsSync(SOCKET_PATH)) unlinkSync(SOCKET_PATH);
+  // The socket is created on session_start, not at registration time: action
+  // methods like sendUserMessage are rejected with "Extension runtime not
+  // initialized" during extension loading, so the host helper must not be
+  // able to connect before the session is ready.
+  const startSocketServer = () => {
+    if (server) return;
+    try {
+      if (existsSync(SOCKET_PATH)) unlinkSync(SOCKET_PATH);
 
-    server = createServer((conn) => {
-      let buf = "";
-      conn.on("data", (chunk) => {
-        buf += chunk.toString();
-        if (buf.length > 1_048_576) conn.destroy();
+      server = createServer((conn) => {
+        let buf = "";
+        conn.on("data", (chunk) => {
+          buf += chunk.toString();
+          if (buf.length > 1_048_576) conn.destroy();
+        });
+        conn.on("end", () => {
+          const text = buf.trim();
+          if (!text) return reply(conn, "empty\n");
+          reply(conn, `${deliver(text)}\n`);
+        });
+        conn.on("error", () => {});
       });
-      conn.on("end", () => {
-        const text = buf.trim();
-        if (!text) return reply(conn, "empty\n");
-        reply(conn, `${deliver(text)}\n`);
+
+      server.on("error", () => {
+        server = null;
       });
-      conn.on("error", () => {});
-    });
 
-    server.on("error", () => {
-      server = null;
-    });
+      server.listen(SOCKET_PATH, () => {
+        try {
+          chmodSync(SOCKET_PATH, 0o600);
+        } catch {
+          // Best effort.
+        }
+      });
+    } catch {
+      // Socket unavailable. /voice-status reports it; /voice still works.
+    }
+  };
 
-    server.listen(SOCKET_PATH, () => {
-      try {
-        chmodSync(SOCKET_PATH, 0o600);
-      } catch {
-        // Best effort.
-      }
-    });
-  } catch {
-    // Socket unavailable. /voice-status reports it; /voice still works.
-  }
+  pi.on("session_start", async () => {
+    startSocketServer();
+  });
 
   // ── /voice — toggle recording ─────────────────────────────────────────────
   pi.registerCommand("voice", {
