@@ -77,10 +77,14 @@ test("voice extension injects a message into a live pi session against the mock 
     }
 
     await new Promise((resolve, reject) => {
-      const conn = createConnection(sock, () => {
+      const conn = createConnection(sock);
+      conn.on("connect", () => {
         conn.write("integration test line\n");
         conn.end();
       });
+      // The reply must be consumed: without a 'data' listener the socket
+      // stays paused and 'end' never fires.
+      conn.on("data", () => {});
       conn.on("end", resolve);
       conn.on("error", reject);
     });
