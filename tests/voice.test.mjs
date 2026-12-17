@@ -22,33 +22,36 @@ test.after(async () => {
 });
 
 // A fake pi: records sendUserMessage calls and registers commands/events.
-function makePi({ failFirst = 0 } = {}) {
+function makePi() {
   const calls = [];
   const commands = {};
-  let shutdown = null;
-  let failures = failFirst;
+  const handlers = {};
   const rig = {
     calls,
     commands,
-    triggerShutdown: () => shutdown?.(),
+    handlers,
+    fireEvent: (name, ...args) => handlers[name]?.(...args),
+    triggerShutdown: () => handlers.session_shutdown?.(),
     pi: {
       sendUserMessage: (text, opts) => {
-        if (failures > 0) {
-          failures -= 1;
-          throw new Error("streaming: deliverAs required");
-        }
         calls.push({ text, opts });
       },
       registerCommand: (name, spec) => {
         commands[name] = spec;
       },
       on: (event, fn) => {
-        if (event === "session_shutdown") shutdown = fn;
+        handlers[event] = fn;
       },
     },
   };
   rigs.push(rig);
   return rig;
+}
+
+// The extension creates the socket on session_start (action methods are not
+// callable while extensions load), so unit tests fire it explicitly.
+async function startSession(rig) {
+  await rig.fireEvent("session_start");
 }
 
 function sendLine(text) {
@@ -67,31 +70,37 @@ function sendLine(text) {
 }
 
 test("socket receives a line and submits it as a user message", async () => {
-  const { pi, calls } = makePi();
-  registerVoice(pi);
+  const rig = makePi();
+  const { calls } = rig;
+  registerVoice(rig.pi);
+  await startSession(rig);
 
   const reply = await sendLine("review this diff\n");
   assert.equal(reply, "ok\n");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].text, "review this diff");
-  assert.equal(calls[0].opts, undefined);
+  assert.equal(calls[0].opts?.deliverAs, "followUp");
 });
 
 test("empty lines are rejected, not submitted", async () => {
-  const { pi, calls } = makePi();
-  registerVoice(pi);
+  const rig = makePi();
+  const { calls } = rig;
+  registerVoice(rig.pi);
+  await startSession(rig);
 
   const reply = await sendLine("   \n");
   assert.equal(reply, "empty\n");
   assert.equal(calls.length, 0);
 });
 
-test("a streaming session queues the message with deliverAs followUp", async () => {
-  const { pi, calls } = makePi({ failFirst: 1 });
-  registerVoice(pi);
+test("a socket line is always queued with deliverAs followUp", async () => {
+  const rig = makePi();
+  const { calls } = rig;
+  registerVoice(rig.pi);
+  await startSession(rig);
 
   const reply = await sendLine("and then run the tests\n");
-  assert.equal(reply, "queued\n");
+  assert.equal(reply, "ok\n");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].opts?.deliverAs, "followUp");
 });
@@ -99,19 +108,23 @@ test("a streaming session queues the message with deliverAs followUp", async () 
 test("a stale socket file is replaced at startup", async () => {
   rmSync(SOCKET_PATH, { force: true });
   writeFileSync(SOCKET_PATH, "stale");
-  const { pi } = makePi();
-  registerVoice(pi);
+  const rig = makePi();
+  const { calls } = rig;
+  registerVoice(rig.pi);
+  await startSession(rig);
 
   const reply = await sendLine("hello\n");
   assert.equal(reply, "ok\n");
 });
 
 test("session_shutdown closes the server and removes the socket", async () => {
-  const { pi, triggerShutdown } = makePi();
-  registerVoice(pi);
+  const rig = makePi();
+  const { calls } = rig;
+  registerVoice(rig.pi);
+  await startSession(rig);
 
   assert.ok(existsSync(SOCKET_PATH));
-  await triggerShutdown();
+  await rig.triggerShutdown();
   assert.equal(existsSync(SOCKET_PATH), false);
 });
 
@@ -194,8 +207,10 @@ test("/voice toggles recording on and off and transcribes on stop", async () => 
 });
 
 test("a socket line starting with / is dispatched as a command (push-to-talk)", async () => {
-  const { pi, calls } = makePi();
-  registerVoice(pi);
+  const rig = makePi();
+  const { calls } = rig;
+  registerVoice(rig.pi);
+  await startSession(rig);
 
   const reply = await sendLine("/voice\n");
   assert.equal(reply, "command\n");
