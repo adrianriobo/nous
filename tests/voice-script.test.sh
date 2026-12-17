@@ -107,5 +107,46 @@ else
   bad "record + STT + dry-run printed: $out"
 fi
 
+# ── 4. toggle subcommand sends /voice through the socket ────────────────────
+SOCK2="$WORK/toggle.sock"
+OUTF2="$WORK/received-toggle.bin"
+python3 - "$SOCK2" "$OUTF2" <<'PY' &
+import socket, sys, os
+sock_path, out_path = sys.argv[1], sys.argv[2]
+try:
+    os.unlink(sock_path)
+except FileNotFoundError:
+    pass
+srv = socket.socket(socket.AF_UNIX)
+srv.bind(sock_path)
+srv.listen(1)
+srv.settimeout(10)
+conn, _ = srv.accept()
+data = b""
+while True:
+    chunk = conn.recv(65536)
+    if not chunk:
+        break
+    data += chunk
+conn.sendall(b"command\n")
+conn.close()
+srv.close()
+with open(out_path, "wb") as f:
+    f.write(data)
+PY
+MOCK2_PID=$!
+for _ in $(seq 1 50); do [ -S "$SOCK2" ] && break; sleep 0.1; done
+
+if bash "$SCRIPT" toggle --socket "$SOCK2"; then
+  wait "$MOCK2_PID"
+  if [ "$(cat "$OUTF2")" = "/voice" ]; then
+    ok "toggle sends /voice through the socket"
+  else
+    bad "toggle sent: $(cat "$OUTF2")"
+  fi
+else
+  bad "toggle exited nonzero"
+fi
+
 echo "nous-voice script tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

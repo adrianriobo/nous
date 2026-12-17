@@ -1,11 +1,14 @@
 # Voice input
 
-Talk to nous instead of typing. Two paths exist. Both end in the same place: the transcribed text is submitted as a user message, exactly as if you had typed it.
+Talk to nous instead of typing. Three paths exist. All end in the same place: the transcribed text is submitted as a user message, exactly as if you had typed it.
 
 | Path | Where capture happens | Use when |
 |---|---|---|
 | A — `/voice` inside nous | Inside the container, through the host audio socket | Linux host with PipeWire or PulseAudio, and the image contains the voice tooling |
 | B — `scripts/nous-voice.sh` | On the host | Any host, including OpenShell sandboxes and CI |
+| C — shared STT service | Any server that speaks `/v1/audio/transcriptions` | Larger models, GPU, a team sharing one endpoint, or no local model at all |
+
+![nous voice input pipeline](../assets/diagrams/voice-pipeline.svg)
 
 ## Path A — `/voice` inside the session
 
@@ -81,6 +84,37 @@ Host requirements: python3, one of `sox` (`rec`), `ffmpeg`, or `arecord`, and ei
 
 The helper supports `--dry-run` (print, do not inject) and `inject --file transcript.txt` (inject without a microphone).
 
+## Path C — a shared STT service
+
+One STT service serves every nous container and OpenShell sandbox on the host. The model stays hot in memory and the cost is paid once. The only contract nous needs is `POST /v1/audio/transcriptions` in the OpenAI shape. Start one:
+
+```bash
+podman compose -f deploy/voice-stt.compose.yaml up -d
+```
+
+The compose file (`deploy/voice-stt.compose.yaml`) runs speaches, which ships the endpoint natively. A faster-whisper server works the same. Both images are starting points — pin a tag or digest for release use and verify the current CLI against the image's docs.
+
+Then point nous at it — nothing in nous changes:
+
+```bash
+podman run --rm -it   -v /run/user/$(id -u)/pipewire-0:/run/pipewire/pipewire-0   -e PULSE_SERVER=unix:/run/pipewire/pipewire-0   -e NOUS_VOICE_STT_URL=http://host.containers.internal:8000/v1/audio/transcriptions   --userns=keep-id   --env ENMAAS_BASE_URL --env ENMAAS_API_KEY   ghcr.io/adrianriobo/nous:latest
+```
+
+For one-off runs without a service, whisper-cli in the image works as in Path A (mount a model and set `NOUS_VOICE_MODEL`). Path C exists to make voice cheap and shared everywhere.
+
+## Push to talk — inform the active session with a hotkey
+
+`nous-voice toggle` sends `/voice` to the session through the socket — the extension treats a line starting with `/` as an extension command, so the session toggles recording without an LLM round-trip. Bind it to a hotkey:
+
+```bash
+# KDE Plasma, XFCE, i3, etc. — command to bind:
+mkdir -p /tmp/nous-voice && NOUS_VOICE_SOCKET=/tmp/nous-voice/voice.sock /path/to/nous-voice toggle
+# Start with: NOUS_VOICE_SOCKET=/tmp/nous-voice/voice.sock nous-voice toggle
+# Speak, press the hotkey again — the transcript is sent.
+```
+
+Tap once to start recording, tap again to stop and send. Works with Path A and Path B containers; `/voice` in the TUI does the same but is bound to the keyboard only, not the desktop hotkey.
+
 ## Verify without a microphone
 
 ```bash
@@ -102,6 +136,7 @@ If nous answers, the pipe works. Inside the session, `/voice-file /tmp/hello.txt
 | Symptom | Cause and fix |
 |---|---|
 | `socket not found` / `/voice-status` says not listening | The extension is not in the image, or the mount or `NOUS_VOICE_SOCKET` differs between host and container. Check `ls -l /tmp/nous-voice/`. |
+| `nous-voice toggle` does nothing | Same cause as above: the session is not listening on the socket you point at it. Start nous with the mount, or check `NOUS_VOICE_SOCKET`. |
 | `recorder failed ... is the audio socket mounted?` | The container sees no audio. Check `-v` and `PULSE_SERVER`, and uid mapping (`--userns=keep-id`). On SELinux, add `--security-opt label=disable`. |
 | `empty transcript` | Silence or a too-quiet source. Check the host input level. |
 | `whisper-cli ... model not found` | Mount the model and set `NOUS_VOICE_MODEL`. |
