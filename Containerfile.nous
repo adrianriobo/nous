@@ -78,7 +78,7 @@ RUN mkdir -p /tmp/rtk-install \
 # installs from the complete Fedora repository and stages each binary with
 # its shared libraries, exactly like the base utilities stage. The final
 # image uses its own glibc, so the glibc libraries stay out of the bundle.
-FROM registry.fedoraproject.org/fedora:41 AS audio-utils
+FROM registry.fedoraproject.org/fedora:46 AS audio-utils
 RUN dnf install -y --allowerasing --setopt=install_weak_deps=False \
       pulseaudio-utils alsa-utils \
     && mkdir -p /opt/audio-utils/bin /opt/audio-utils/lib \
