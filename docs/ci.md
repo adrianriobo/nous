@@ -2,11 +2,11 @@
 
 [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) runs on pull requests to `main`, pushes to `main`, and version tags. Changes only to Markdown files or `docs/` do not start CI on pull requests or branch pushes. A mixed change starts CI. Version tags still start CI, regardless of the changed files.
 
-The build job creates the four image targets: `nous`, `nous-productization`, `nous-oce`, and `nous-oce-productization`. It runs container structure tests on the base image and the two `nous-oce` images and uploads image artifacts for the other jobs. If branch protection requires these checks, a skipped workflow can leave them pending. Review required checks before you enable branch protection.
+The prep job computes the image tags once. Four parallel build jobs then build the four image targets: `nous`, `nous-productization`, `nous-oce`, and `nous-oce-productization`. Two Containerfiles define them: `Containerfile.nous` for the pi family and `Containerfile.nous-oce` for the OCE family. The build jobs run container structure tests on the base image and on the two `nous-oce` images, upload image artifacts for the other jobs, and push to GHCR on non-PR events. The shared skills-builder stage is byte-identical in both Containerfiles; `tests/check-containerfile-shared.sh` enforces that in the prep job. If branch protection requires these checks, a skipped workflow can leave them pending. Review required checks before you enable branch protection.
 
 | Check | Purpose |
 |---|---|
-| Build | Build the four images and check the base image and the two `nous-oce` images structure. |
+| Builds — 4 parallel jobs | Build the four images in parallel; check the base image and the two `nous-oce` images structure. |
 | Policy Validation | Validate the OpenShell policies and the helper script. |
 | Functional — Smoke Test | Run pi in the base image against a mock EnMaaS server. |
 | Subagents — Model and Safety Tests | Test subagent roles and limits in the base image. |

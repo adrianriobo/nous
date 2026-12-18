@@ -30,40 +30,25 @@ env:
   CST_VERSION: "v1.22.1"
 
 jobs:
-  # ── Build ──────────────────────────────────────────────────────────────────
-  # Builds the four image targets (nous, nous-productization, nous-oce,
-  # nous-oce-productization), runs structure tests on the base image and the
-  # nous-oce images, uploads tar artifacts for downstream jobs, and pushes to
-  # GHCR on non-PR events.
-  build:
-    name: Build
+  # ── Prep: shared tag computation ───────────────────────────────────────────
+  # Computes every image's tags once. The build jobs consume them in parallel.
+  prep:
+    name: Prep — Tags
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      packages: write
+    outputs:
+      skills_ref: ${{ steps.tags.outputs.skills_ref }}
+      base_tags: ${{ steps.tags.outputs.base_tags }}
+      prod_tags: ${{ steps.tags.outputs.prod_tags }}
+      oce_tags: ${{ steps.tags.outputs.oce_tags }}
+      oce_prod_tags: ${{ steps.tags.outputs.oce_prod_tags }}
 
     steps:
       - uses: actions/checkout@v7
 
-      # Cache podman's layer storage so unchanged stages (especially the
-      # skills-builder, which runs dnf + ~10 tool downloads) are skipped on
-      # subsequent runs.  The key is the Containerfile hash: a cache hit means
-      # every layer is already on disk and podman skips all network I/O.
-      # Restore-keys fall back to the most-recent entry when the file changes,
-      # so partial layer reuse still applies (e.g. only the last stage changed).
-      # Estimated cache size: ~1–2 GB (UBI9 + pi base image + built layers).
-      - name: Cache podman storage
-        uses: actions/cache@v6
-        with:
-          path: ~/.local/share/containers/storage
-          key: podman-${{ hashFiles('Containerfile') }}
-          restore-keys: podman-
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" \
-            | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Guard — the shared skills-builder is identical in both Containerfiles
+        run: bash tests/check-containerfile-shared.sh
 
       - name: Set image tags
         id: tags
@@ -83,11 +68,10 @@ jobs:
           SHA="${SHA}"
           BASE="${BASE_IMAGE_NAME}"
           PROD="${PROD_IMAGE_NAME}"
-          # Read SKILLS_REF from the Containerfile ARG so the tag stays in sync
-          # automatically when the default is bumped (e.g. by Renovate).
-          SKILLS_REF=$(grep '^ARG SKILLS_REF=' Containerfile | cut -d= -f2)
+          # Read SKILLS_REF from the pi Containerfile ARG so the tag stays in
+          # sync automatically when the default is bumped (e.g. by Renovate).
+          SKILLS_REF=$(grep '^ARG SKILLS_REF=' Containerfile.nous | cut -d= -f2)
           echo "skills_ref=${SKILLS_REF}" >> "$GITHUB_OUTPUT"
-          # Strip leading 'v' from both sides for cleaner tags (e.g. 0.9.1-0.3.0)
           SKILLS_VER="${SKILLS_REF#v}"
           OCE="${OCE_IMAGE_NAME}"
           OCE_PROD="${OCE_PROD_IMAGE_NAME}"
@@ -111,11 +95,35 @@ jobs:
             echo "oce_prod_tags=${OCE_PROD}:${SKILLS_VER}-${SHA},${OCE_PROD}:latest" >> "$GITHUB_OUTPUT"
           fi
 
+  # ── Build nous (pi base) ──────────────────────────────────────────────────
+  build-base:
+    name: Build — nous
+    needs: prep
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache podman storage
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/containers/storage
+          key: podman-nous-${{ hashFiles('Containerfile.nous') }}
+          restore-keys: podman-nous-
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}"             | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
       - name: Build nous (base target)
         env:
-          BASE_TAGS: ${{ steps.tags.outputs.base_tags }}
+          TAGS_FROM_PREP: ${{ needs.prep.outputs.base_tags }}
         run: |
-          IFS=',' read -ra TAGS <<< "${BASE_TAGS}"
+          IFS=',' read -ra TAGS <<< "${TAGS_FROM_PREP}"
           TAG_ARGS=(-t nous:test)
           for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
           podman build \
@@ -124,56 +132,7 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
             --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -f Containerfile .
-
-      - name: Build nous-productization target
-        env:
-          PROD_TAGS: ${{ steps.tags.outputs.prod_tags }}
-          SKILLS_REF: ${{ steps.tags.outputs.skills_ref }}
-        run: |
-          IFS=',' read -ra TAGS <<< "${PROD_TAGS}"
-          TAG_ARGS=(-t nous:productization-test)
-          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
-          podman build \
-            --target nous-productization \
-            --build-arg "SKILLS_REF=${SKILLS_REF}" \
-            "${TAG_ARGS[@]}" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -f Containerfile .
-
-      - name: Build nous-oce target
-        env:
-          OCE_TAGS: ${{ steps.tags.outputs.oce_tags }}
-        run: |
-          IFS=',' read -ra TAGS <<< "${OCE_TAGS}"
-          TAG_ARGS=(-t nous-oce:test)
-          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
-          podman build \
-            --target nous-oce \
-            "${TAG_ARGS[@]}" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -f Containerfile .
-
-      - name: Build nous-oce-productization target
-        env:
-          OCE_PROD_TAGS: ${{ steps.tags.outputs.oce_prod_tags }}
-          SKILLS_REF: ${{ steps.tags.outputs.skills_ref }}
-        run: |
-          IFS=',' read -ra TAGS <<< "${OCE_PROD_TAGS}"
-          TAG_ARGS=(-t nous-oce-productization:test)
-          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
-          podman build \
-            --target nous-oce-productization \
-            --build-arg "SKILLS_REF=${SKILLS_REF}" \
-            "${TAG_ARGS[@]}" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -f Containerfile .
+            -f Containerfile.nous .
 
       - name: Cache container-structure-test
         id: cst-cache
@@ -198,6 +157,137 @@ jobs:
               --image nous:test \
               --config tests/structure-test.yaml
 
+      - name: Export image artifact
+        run: podman save nous:test -o /tmp/nous-test.tar
+
+      - name: Upload base image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nous-image
+          path: /tmp/nous-test.tar
+          retention-days: 1
+
+      - name: Push image
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BASE_TAGS: ${{ needs.prep.outputs.base_tags }}
+        run: |
+          IFS=',' read -ra TAGS <<< "${BASE_TAGS}"
+          for t in "${TAGS[@]}"; do podman push "$t"; done
+
+  # ── Build nous-productization ─────────────────────────────────────────────
+  build-productization:
+    name: Build — nous-productization
+    needs: prep
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache podman storage
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/containers/storage
+          key: podman-nous-${{ hashFiles('Containerfile.nous') }}
+          restore-keys: podman-nous-
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build nous-productization target
+        env:
+          TAGS_FROM_PREP: ${{ needs.prep.outputs.prod_tags }}
+          SKILLS_REF: ${{ needs.prep.outputs.skills_ref }}
+        run: |
+          IFS=',' read -ra TAGS <<< "${TAGS_FROM_PREP}"
+          TAG_ARGS=(-t nous:productization-test)
+          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
+          podman build \
+            --target nous-productization \
+            --build-arg "SKILLS_REF=${SKILLS_REF}" \
+            "${TAG_ARGS[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -f Containerfile.nous .
+
+      - name: Export image artifact
+        run: podman save nous:productization-test -o /tmp/nous-productization-test.tar
+
+      - name: Upload productization image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nous-productization-image
+          path: /tmp/nous-productization-test.tar
+          retention-days: 1
+
+      - name: Push image
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PROD_TAGS: ${{ needs.prep.outputs.prod_tags }}
+        run: |
+          IFS=',' read -ra TAGS <<< "${PROD_TAGS}"
+          for t in "${TAGS[@]}"; do podman push "$t"; done
+
+  # ── Build nous-oce ────────────────────────────────────────────────────────
+  build-oce:
+    name: Build — nous-oce
+    needs: prep
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache podman storage
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/containers/storage
+          key: podman-oce-${{ hashFiles('Containerfile.nous-oce') }}
+          restore-keys: podman-oce-
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build nous-oce target
+        env:
+          TAGS_FROM_PREP: ${{ needs.prep.outputs.oce_tags }}
+        run: |
+          IFS=',' read -ra TAGS <<< "${TAGS_FROM_PREP}"
+          TAG_ARGS=(-t nous-oce:test)
+          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
+          podman build \
+            --target nous-oce \
+            "${TAG_ARGS[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -f Containerfile.nous-oce .
+
+      - name: Cache container-structure-test
+        id: cst-cache
+        uses: actions/cache@v6
+        with:
+          path: container-structure-test-linux-amd64
+          key: cst-${{ env.CST_VERSION }}
+
+      - name: Download container-structure-test
+        if: steps.cst-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLO https://github.com/GoogleContainerTools/container-structure-test/releases/download/${{ env.CST_VERSION }}/container-structure-test-linux-amd64
+          chmod +x container-structure-test-linux-amd64
+
       - name: Run structure tests (nous-oce image)
         run: |
           chmod +x container-structure-test-linux-amd64
@@ -207,6 +297,79 @@ jobs:
             ./container-structure-test-linux-amd64 test \
               --image nous-oce:test \
               --config tests/structure-test-oce.yaml
+
+      - name: Export image artifact
+        run: podman save nous-oce:test -o /tmp/nous-oce-test.tar
+
+      - name: Upload nous-oce image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nous-oce-image
+          path: /tmp/nous-oce-test.tar
+          retention-days: 1
+
+      - name: Push image
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          OCE_TAGS: ${{ needs.prep.outputs.oce_tags }}
+        run: |
+          IFS=',' read -ra TAGS <<< "${OCE_TAGS}"
+          for t in "${TAGS[@]}"; do podman push "$t"; done
+
+  # ── Build nous-oce-productization ─────────────────────────────────────────
+  build-oce-productization:
+    name: Build — nous-oce-productization
+    needs: prep
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache podman storage
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/containers/storage
+          key: podman-oce-${{ hashFiles('Containerfile.nous-oce') }}
+          restore-keys: podman-oce-
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build nous-oce-productization target
+        env:
+          TAGS_FROM_PREP: ${{ needs.prep.outputs.oce_prod_tags }}
+          SKILLS_REF: ${{ needs.prep.outputs.skills_ref }}
+        run: |
+          IFS=',' read -ra TAGS <<< "${TAGS_FROM_PREP}"
+          TAG_ARGS=(-t nous-oce-productization:test)
+          for t in "${TAGS[@]}"; do TAG_ARGS+=(-t "$t"); done
+          podman build \
+            --target nous-oce-productization \
+            --build-arg "SKILLS_REF=${SKILLS_REF}" \
+            "${TAG_ARGS[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -f Containerfile.nous-oce .
+
+      - name: Cache container-structure-test
+        id: cst-cache
+        uses: actions/cache@v6
+        with:
+          path: container-structure-test-linux-amd64
+          key: cst-${{ env.CST_VERSION }}
+
+      - name: Download container-structure-test
+        if: steps.cst-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLO https://github.com/GoogleContainerTools/container-structure-test/releases/download/${{ env.CST_VERSION }}/container-structure-test-linux-amd64
+          chmod +x container-structure-test-linux-amd64
 
       - name: Run structure tests (nous-oce-productization image)
         run: |
@@ -218,33 +381,8 @@ jobs:
               --image nous-oce-productization:test \
               --config tests/structure-test-oce-productization.yaml
 
-      - name: Export image artifacts
-        run: |
-          podman save nous:test              -o /tmp/nous-test.tar
-          podman save nous:productization-test -o /tmp/nous-productization-test.tar
-          podman save nous-oce:test          -o /tmp/nous-oce-test.tar
-          podman save nous-oce-productization:test -o /tmp/nous-oce-productization-test.tar
-
-      - name: Upload base image artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: nous-image
-          path: /tmp/nous-test.tar
-          retention-days: 1
-
-      - name: Upload productization image artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: nous-productization-image
-          path: /tmp/nous-productization-test.tar
-          retention-days: 1
-
-      - name: Upload nous-oce image artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: nous-oce-image
-          path: /tmp/nous-oce-test.tar
-          retention-days: 1
+      - name: Export image artifact
+        run: podman save nous-oce-productization:test -o /tmp/nous-oce-productization-test.tar
 
       - name: Upload nous-oce-productization image artifact
         uses: actions/upload-artifact@v7
@@ -253,32 +391,20 @@ jobs:
           path: /tmp/nous-oce-productization-test.tar
           retention-days: 1
 
-      - name: Push images
+      - name: Push image
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
-          BASE_TAGS: ${{ steps.tags.outputs.base_tags }}
-          PROD_TAGS: ${{ steps.tags.outputs.prod_tags }}
-          OCE_TAGS: ${{ steps.tags.outputs.oce_tags }}
-          OCE_PROD_TAGS: ${{ steps.tags.outputs.oce_prod_tags }}
+          OCE_PROD_TAGS: ${{ needs.prep.outputs.oce_prod_tags }}
         run: |
-          IFS=',' read -ra PUSH_BASE <<< "${BASE_TAGS}"
-          for t in "${PUSH_BASE[@]}"; do podman push "$t"; done
-          # nous-productization is a separate image on GHCR
-          IFS=',' read -ra PUSH_PROD <<< "${PROD_TAGS}"
-          for t in "${PUSH_PROD[@]}"; do podman push "$t"; done
-          # nous-oce is a separate image on GHCR
-          IFS=',' read -ra PUSH_OCE <<< "${OCE_TAGS}"
-          for t in "${PUSH_OCE[@]}"; do podman push "$t"; done
-          # nous-oce-productization is a separate image on GHCR
-          IFS=',' read -ra PUSH_OCE_PROD <<< "${OCE_PROD_TAGS}"
-          for t in "${PUSH_OCE_PROD[@]}"; do podman push "$t"; done
+          IFS=',' read -ra TAGS <<< "${OCE_PROD_TAGS}"
+          for t in "${TAGS[@]}"; do podman push "$t"; done
 
   # ── Policy validation ──────────────────────────────────────────────────────
   # Creates a real sandbox with each production policy file to confirm OpenShell
   # accepts the schema. Runs echo ok and exits immediately via --no-keep.
   policy-validation:
     name: Policy Validation
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -372,7 +498,7 @@ jobs:
   # Full egress enforcement is validated in the openshell-egress job.
   functional:
     name: Functional — Smoke Test (pi + mock EnMaaS)
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -421,7 +547,7 @@ jobs:
   # ── Router tests ───────────────────────────────────────────────────────────
   router-tests:
     name: Router — Model Selection Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -452,7 +578,7 @@ jobs:
   # NOUS_JOURNAL keeps the test journal in a temporary directory.
   journal-tests:
     name: Journal — Record and Resume Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -482,7 +608,7 @@ jobs:
   # use temporary repositories, so they need no workspace mount of their own.
   self-review-tests:
     name: Self Review — Extension Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -513,7 +639,7 @@ jobs:
   # Both use mocks; no microphone is needed.
   voice-tests:
     name: Voice — Extension and Script Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -548,7 +674,7 @@ jobs:
   # marker must stream back through pi before the session settles.
   voice-integration:
     name: Voice — Integration Test (mock EnMaaS)
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -578,7 +704,7 @@ jobs:
   # ── Window title tests ─────────────────────────────────────────────────────
   title-tests:
     name: Title — Window Title Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -606,7 +732,7 @@ jobs:
   # ── Subagent tests ─────────────────────────────────────────────────────────
   subagent-tests:
     name: Subagents — Model and Safety Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -640,7 +766,7 @@ jobs:
   # Uses a local mock MCP server — no external services required.
   mcp-discovery:
     name: MCP — Tool Discovery
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -717,7 +843,7 @@ jobs:
   # binaries installed by the skills-builder stage.
   skills-smoke:
     name: Skills — Productization Image
-    needs: build
+    needs: build-productization
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -801,7 +927,7 @@ jobs:
   #          node fetch must fail with a network error.
   openshell-egress:
     name: OpenShell Egress Enforcement
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -896,7 +1022,7 @@ jobs:
   # the workspace upload, and a second run on an existing sandbox.
   openshell-helper:
     name: OpenShell — Helper Script
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -1046,7 +1172,7 @@ jobs:
   #   3. wiki_ingest creates a file in raw/assets/
   wiki-integration:
     name: Wiki — OKF 2.0 Integration
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read

@@ -34,7 +34,7 @@ build: ## Build the OCI image
 		--label "org.opencontainers.image.revision=$(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
 		-t $(FULL_IMAGE) \
 		-t $(LATEST) \
-		-f Containerfile \
+		-f Containerfile.nous \
 		.
 	@echo "Built $(FULL_IMAGE)"
 
@@ -50,7 +50,7 @@ build-oce: ## Build the nous-oce image on the OpenClaw Enterprise runtime
 		--label "org.opencontainers.image.source=$(shell git remote get-url origin 2>/dev/null || echo unknown)" \
 		--label "org.opencontainers.image.revision=$(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
 		-t $(OCE_FULL_IMAGE) \
-		-f Containerfile \
+		-f Containerfile.nous-oce \
 		.
 	@echo "Built $(OCE_FULL_IMAGE)"
 
@@ -71,7 +71,7 @@ build-oce-productization: ## Build the nous-oce-productization image
 		--label "org.opencontainers.image.source=$(shell git remote get-url origin 2>/dev/null || echo unknown)" \
 		--label "org.opencontainers.image.revision=$(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
 		-t $(OCE_PROD_FULL_IMAGE) \
-		-f Containerfile \
+		-f Containerfile.nous-oce \
 		.
 	@echo "Built $(OCE_PROD_FULL_IMAGE)"
 
@@ -100,9 +100,9 @@ integration: build ## Run integration tests against mock EnMaaS server (no real 
 	    -- pi --print -; \
 	kill $$MOCK_PID 2>/dev/null || true
 
-lint: ## Lint the Containerfile with hadolint
+lint: ## Lint the Containerfiles with hadolint
 	@command -v hadolint >/dev/null 2>&1 \
-		&& hadolint Containerfile \
+		&& hadolint Containerfile.nous Containerfile.nous-oce \
 		|| echo "hadolint not found — skipping"
 
 clean: ## Remove locally built image tags
