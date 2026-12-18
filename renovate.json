@@ -14,7 +14,7 @@
     {
       "customType": "regex",
       "description": "Update npm packages pinned as ARG instructions in Containerfile",
-      "fileMatch": ["^Containerfile$"],
+      "fileMatch": ["^Containerfile(\\..+)?$"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\n]+)\\nARG \\w+=(?<currentValue>[^\\n]+)"
       ],

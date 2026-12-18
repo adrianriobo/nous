@@ -12,7 +12,7 @@ nous packages [pi](https://github.com/earendil-works/pi) with an EnMaaS router a
 - Read [journal](docs/journal.md) for the session records and the resume procedure.
 - Read [CI](docs/ci.md) for the checks and local tests.
 
-The Containerfile, source, and workflow define current behavior. Check them when you change the documentation.
+The Containerfiles (`Containerfile.nous` for the pi family, `Containerfile.nous-oce` for the OCE family), the source, and the workflow define current behavior. Check them when you change the documentation.
 
 ## Repository work
 
