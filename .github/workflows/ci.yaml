@@ -578,7 +578,7 @@ jobs:
   # ocr arguments correctly. Uses temporary repositories.
   code-review-tests:
     name: Code Review — Tool Tests
-    needs: build
+    needs: build-base
     runs-on: ubuntu-26.04
     permissions:
       contents: read
