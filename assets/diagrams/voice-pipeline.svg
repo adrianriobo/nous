@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="430" viewBox="0 0 1040 430" role="img" aria-labelledby="title desc">
+  <title id="title">nous voice input pipeline</title>
+  <desc id="desc">A Linux desktop host captures the microphone and mounts the audio socket into the nous container. The nous container records with parec through the socket, stores the wav in /tmp, and transcribes it with whisper-cli in the container or with a shared STT service container (Speaches or faster-whisper, speaks the OpenAI /v1/audio/transcriptions contract). The transcript becomes the next user message in the session. A host helper can also inject text through a unix socket without any audio in the container.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#4a5568"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #4a5568; stroke-width: 1.5; }
+      .group { fill: #f7fafc; stroke: #a0aec0; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .groupOpt { fill: #fffaf0; stroke: #dd6b20; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .label { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 13px; fill: #1a202c; }
+      .sub { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10.5px; fill: #4a5568; }
+      .edge { stroke: #4a5568; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .edgeOpt { stroke: #dd6b20; stroke-width: 1.5; stroke-dasharray: 5 3; fill: none; marker-end: url(#arrow); }
+      .edgeLabel { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10.5px; fill: #2d3748; }
+      .groupLabel { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; fill: #4a5568; font-weight: 600; }
+      .groupLabelOpt { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; fill: #dd6b20; font-weight: 600; }
+    </style>
+  </defs>
+
+  <!-- Groups -->
+  <rect class="group" x="10" y="70" width="230" height="330" rx="12"/>
+  <text class="groupLabel" x="26" y="92">host</text>
+
+  <rect class="group" x="280" y="70" width="400" height="330" rx="12"/>
+  <text class="groupLabel" x="296" y="92">nous container</text>
+
+  <rect class="groupOpt" x="720" y="70" width="300" height="330" rx="12"/>
+  <text class="groupLabelOpt" x="736" y="92">shared STT service (optional)</text>
+
+  <!-- Host side -->
+  <rect class="box" x="30" y="120" width="180" height="64" rx="8"/>
+  <text class="label" x="120" y="146" text-anchor="middle">You</text>
+  <text class="sub" x="120" y="166" text-anchor="middle">microphone, PipeWire</text>
+
+  <rect class="box" x="30" y="230" width="180" height="64" rx="8"/>
+  <text class="label" x="120" y="256" text-anchor="middle">nous-voice.sh</text>
+  <text class="sub" x="120" y="276" text-anchor="middle">host capture, any host</text>
+
+  <rect class="box" x="30" y="320" width="180" height="60" rx="8"/>
+  <text class="label" x="120" y="344" text-anchor="middle">hotkey</text>
+  <text class="sub" x="120" y="362" text-anchor="middle">nous-voice toggle</text>
+
+  <!-- Nous container -->
+  <rect class="box" x="310" y="120" width="170" height="64" rx="8"/>
+  <text class="label" x="395" y="146" text-anchor="middle">/voice</text>
+  <text class="sub" x="395" y="166" text-anchor="middle">parec, 16 kHz mono wav</text>
+
+  <rect class="box" x="310" y="230" width="170" height="64" rx="8"/>
+  <text class="label" x="395" y="256" text-anchor="middle">whisper-cli</text>
+  <text class="sub" x="395" y="276" text-anchor="middle">local, CPU, opt-in</text>
+
+  <rect class="box" x="310" y="320" width="170" height="60" rx="8"/>
+  <text class="label" x="395" y="344" text-anchor="middle">nous session</text>
+  <text class="sub" x="395" y="362" text-anchor="middle">transcript = user message</text>
+
+  <rect class="box" x="510" y="120" width="140" height="64" rx="8"/>
+  <text class="label" x="580" y="146" text-anchor="middle">socket</text>
+  <text class="sub" x="580" y="166" text-anchor="middle">/sandbox/.pi-voice.sock</text>
+
+  <!-- Shared STT -->
+  <rect class="box" x="750" y="130" width="240" height="80" rx="8"/>
+  <text class="label" x="870" y="158" text-anchor="middle">STT service</text>
+  <text class="sub" x="870" y="178" text-anchor="middle">Speaches or faster-whisper</text>
+  <text class="sub" x="870" y="196" text-anchor="middle">OpenAI /v1/audio/transcriptions</text>
+
+  <rect class="box" x="750" y="260" width="240" height="64" rx="8"/>
+  <text class="label" x="870" y="286" text-anchor="middle">one GPU, once</text>
+  <text class="sub" x="870" y="306" text-anchor="middle">shared by every nous, memory paid once</text>
+
+  <!-- Edges -->
+  <path class="edge" d="M 210 152 L 305 152"/>
+  <text class="edgeLabel" x="222" y="142">audio socket</text>
+
+  <path class="edge" d="M 395 184 L 395 226"/>
+  <text class="edgeLabel" x="403" y="211">wav in /tmp</text>
+
+  <path class="edgeOpt" d="M 480 152 L 745 160"/>
+  <text class="edgeLabel" x="560" y="142">NOUS_VOICE_STT_URL</text>
+
+  <path class="edgeOpt" d="M 870 210 L 870 256"/>
+
+  <path class="edge" d="M 395 294 L 395 316"/>
+  <text class="edgeLabel" x="403" y="308">transcript</text>
+
+  <path class="edge" d="M 210 262 L 505 190"/>
+  <text class="edgeLabel" x="245" y="240">socket inject</text>
+
+  <path class="edge" d="M 210 350 L 300 350"/>
+  <text class="edgeLabel" x="216" y="340">/voice</text>
+</svg>

@@ -4,7 +4,7 @@ The [`Containerfile`](../Containerfile) defines three image targets. CI publishe
 
 | Target | Image | Contents |
 |---|---|---|
-| `nous` | `ghcr.io/adrianriobo/nous` | pi, EnMaaS router, subagents, wiki tools, web search, open-code-review, and rtk-oss. |
+| `nous` | `ghcr.io/adrianriobo/nous` | pi, EnMaaS router, subagents, wiki tools, web search, open-code-review, rtk-oss, and the voice tooling (`parec`, `whisper-cli`). |
 | `nous-productization` | `ghcr.io/adrianriobo/nous-productization` | Base image plus productization skills, Python 3.12, and successfully installed CLI tools. |
 | `nous-oce` | `ghcr.io/adrianriobo/nous-oce` | pi-free target. The OpenClaw Enterprise runtime plus the nous entrypoint. Published by CI to GHCR. The AIPCC release flow targets `quay.io/aipcc/base-images/agentic/nous-oce`. |
 | `nous-oce-productization` | `ghcr.io/adrianriobo/nous-oce-productization` | `nous-oce` plus productization skills, Python 3.12, and the engineering CLIs. Published by CI to GHCR. |

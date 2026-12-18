@@ -70,6 +70,51 @@ RUN mkdir -p /tmp/rtk-install \
        | tar -xzf - -C /tmp/rtk-install \
     && find /tmp/rtk-install -name 'rtk' -type f -exec install -m 755 {} /usr/local/bin/rtk \;
 
+# ── Audio utilities builder ───────────────────────────────────────────────────
+# The image must record the host microphone when the host audio socket is
+# mounted (see docs/voice.md). Hummingbird has no audio tools. UBI carries
+# none either, and EPEL 9 failed from the builder in CI — so this stage
+# installs from the complete Fedora repository and stages each binary with
+# its shared libraries, exactly like the base utilities stage. The final
+# image uses its own glibc, so the glibc libraries stay out of the bundle.
+FROM registry.fedoraproject.org/fedora:41 AS audio-utils
+RUN dnf install -y --allowerasing --setopt=install_weak_deps=False \
+      pulseaudio-utils alsa-utils \
+    && mkdir -p /opt/audio-utils/bin /opt/audio-utils/lib \
+    && for tool in pactl parec arecord aplay; do \
+         cp -L "$(command -v ${tool})" "/opt/audio-utils/bin/${tool}"; \
+       done \
+    && for binary in /opt/audio-utils/bin/*; do ldd "$binary" 2>/dev/null || true; done \
+         | awk '/=> \// { print $3 }' \
+         | grep -Ev '/(libc|libm|libmvec|libpthread|libdl|librt|libresolv|libutil|libanl|libnsl|libthread_db|libBrokenLocale)\.so' \
+         | sort -u \
+         | xargs -r cp -L -t /opt/audio-utils/lib \
+    && test -x /opt/audio-utils/bin/parec \
+    && test -s "$(ls /opt/audio-utils/lib/* | head -1)"
+
+# ── whisper.cpp builder ───────────────────────────────────────────────────────
+# Local transcription for /voice. The CLI is static-ish (static libstdc++ and
+# no OpenMP) so it runs on the final image's glibc. No model is baked into the
+# image; mount one and point NOUS_VOICE_MODEL at it (see docs/voice.md).
+FROM registry.access.redhat.com/ubi9/ubi:latest AS whisper-builder
+# renovate: datasource=github-releases depName=ggml-org/whisper.cpp
+ARG WHISPER_TAG=v1.9.6
+RUN dnf install -y --allowerasing --setopt=install_weak_deps=False \
+      git cmake gcc-c++ make libstdc++-static \
+    && git clone --depth=1 --branch="${WHISPER_TAG}" \
+         https://github.com/ggml-org/whisper.cpp \
+         /whisper.cpp \
+    && cmake -S /whisper.cpp -B /whisper.cpp/build \
+         -DCMAKE_BUILD_TYPE=Release \
+         -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++" \
+         -DGGML_NATIVE=OFF \
+         -DGGML_OPENMP=OFF \
+         -DWHISPER_BUILD_TESTS=OFF \
+         -DWHISPER_BUILD_EXAMPLES=ON \
+         -DWHISPER_BUILD_SERVER=OFF \
+    && cmake --build /whisper.cpp/build --target whisper-cli -j"$(nproc)" \
+    && install -m 755 /whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli
+
 # ── Base utilities builder ────────────────────────────────────────────────────
 # The pi base image is Hummingbird OS. It has no package manager and no common
 # base utilities, so `command -v which` returns nothing and agents report false
@@ -131,6 +176,21 @@ COPY context/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 COPY --from=rtk-builder /usr/local/bin/rtk /usr/local/bin/rtk
+COPY --from=whisper-builder /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
+
+# Audio utilities for /voice. Each utility is a thin wrapper that points the
+# dynamic loader at the staged libraries. The wrappers fail loudly when the
+# shared library bundle is incomplete.
+COPY --from=audio-utils /opt/audio-utils/ /opt/audio-utils/
+RUN set -eux \
+    && for binary in /opt/audio-utils/bin/*; do \
+         name=$(basename "$binary"); \
+         printf '#!/bin/sh\nexec env LD_LIBRARY_PATH=/opt/audio-utils/lib "%s" "$@"\n' "$binary" \
+           > "/usr/local/bin/${name}"; \
+         chmod 0755 "/usr/local/bin/${name}"; \
+       done \
+    && command -v parec \
+    && command -v arecord
 
 # Add the base utilities. Each utility is a thin wrapper that points the dynamic
 # loader at the staged libraries, so the utilities never mix their own glibc
@@ -171,6 +231,7 @@ COPY --chown=1001:0 context/router/ /sandbox/.pi/agent/extensions/router/
 COPY --chown=1001:0 context/journal/ /sandbox/.pi/agent/extensions/journal/
 COPY --chown=1001:0 context/self-review/ /sandbox/.pi/agent/extensions/self-review/
 COPY --chown=1001:0 context/title/ /sandbox/.pi/agent/extensions/title/
+COPY --chown=1001:0 context/voice/ /sandbox/.pi/agent/extensions/voice/
 COPY --chown=1001:0 context/settings.json /sandbox/.pi/agent/settings.json
 COPY --chown=1001:0 context/APPEND_SYSTEM.md /sandbox/.pi/agent/APPEND_SYSTEM.md
 
