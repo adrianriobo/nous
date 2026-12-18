@@ -1,6 +1,6 @@
 # Images
 
-The [`Containerfile`](../Containerfile) defines three image targets. CI publishes the two pi targets under the repository owner's GitHub Container Registry namespace.
+The [`Containerfile.nous`](../Containerfile.nous) and [`Containerfile.nous-oce`](../Containerfile.nous-oce) files define the four image targets. CI publishes all four under the repository owner's GitHub Container Registry namespace, in parallel build jobs.
 
 | Target | Image | Contents |
 |---|---|---|
@@ -9,9 +9,9 @@ The [`Containerfile`](../Containerfile) defines three image targets. CI publishe
 | `nous-oce` | `ghcr.io/adrianriobo/nous-oce` | pi-free target. The OpenClaw Enterprise runtime plus the nous entrypoint. Published by CI to GHCR. The AIPCC release flow targets `quay.io/aipcc/base-images/agentic/nous-oce`. |
 | `nous-oce-productization` | `ghcr.io/adrianriobo/nous-oce-productization` | `nous-oce` plus productization skills, Python 3.12, and the engineering CLIs. Published by CI to GHCR. |
 
-The base image builds from `quay.io/aipcc/base-images/agentic/pi`. It installs [Alibaba open-code-review](https://github.com/alibaba/open-code-review) and [rtk-oss](https://github.com/rtk-ai/rtk). The Containerfile pins their versions.
+The base image builds from `quay.io/aipcc/base-images/agentic/pi`. It installs [Alibaba open-code-review](https://github.com/alibaba/open-code-review) and [rtk-oss](https://github.com/rtk-ai/rtk). `Containerfile.nous` pins their versions.
 
-The base image installs the pi CLI under `/opt/pi` in the builds before 2026-12-09. It installs the CLI under `/usr/local/lib/pi` from that date on. The Containerfile searches both roots. It writes `/usr/local/sbin/pi` as a wrapper that sources `/sandbox/.pi-creds.env` before it runs the CLI. The build stops when the search finds no bundle. The structure test checks the wrapper content.
+The base image installs the pi CLI under `/opt/pi` in the builds before 2026-12-09. It installs the CLI under `/usr/local/lib/pi` from that date on. `Containerfile.nous` searches both roots. It writes `/usr/local/sbin/pi` as a wrapper that sources `/sandbox/.pi-creds.env` before it runs the CLI. The build stops when the search finds no bundle. The structure test checks the wrapper content.
 
 The base image also provides the common utilities that Hummingbird OS omits. The list is `which`, `curl`, `ps`, `openssl`, `dig`, `host`, and `nslookup`. A separate builder stage installs them from UBI9 and stages the shared libraries that the binaries need. The image keeps its own glibc. Each utility is a small wrapper in `/usr/local/bin` that sets `LD_LIBRARY_PATH` to `/opt/base-utils/lib`. Use `command -v <tool>` to find a tool.
 
@@ -36,11 +36,11 @@ Clone the repository. Build the desired target:
 ```bash
 git clone https://github.com/adrianriobo/nous.git
 cd nous
-podman build --target nous -t nous:local .
-podman build --target nous-productization -t nous:productization-local .
+podman build --target nous -f Containerfile.nous -t nous:local .
+podman build --target nous-productization -f Containerfile.nous -t nous:productization-local .
 ```
 
-Set `--build-arg SKILLS_REF=<tag>` to select another skills release. `make build` is also available; it uses the Containerfile's default target. See [`Makefile`](../Makefile) for its image and tag defaults.
+Set `--build-arg SKILLS_REF=<tag>` to select another skills release. `make build` is also available; it builds the `nous` target from `Containerfile.nous`. See [`Makefile`](../Makefile) for its image and tag defaults.
 
 ## OCE image family
 
@@ -68,7 +68,7 @@ make smoke-oce
 A release build pins the base by digest:
 
 ```bash
-podman build --target nous-oce \
+podman build --target nous-oce -f Containerfile.nous-oce \
   --build-arg OCE_BASE_IMAGE=quay.io/aipcc/base-images/agentic/oce-runtime@sha256:<digest> \
   -t nous-oce:local .
 ```
@@ -83,7 +83,7 @@ The `nous-oce-productization` target adds the productization skills and the engi
 
 | Item | Value |
 |---|---|
-| Build | `podman build --target nous-oce-productization -t nous-oce-productization .` |
+| Build | `podman build --target nous-oce-productization -f Containerfile.nous-oce -t nous-oce-productization .` |
 | Base | `nous-oce` |
 | Skills | `/opt/productization-skills`, loaded via `skills.load.extraDirs` in the Agent Configuration |
 | Tools | `gh`, `glab`, `kubectl`, `tkn`, `acli`, `uv`, and the other [productization-skills](https://github.com/opendatahub-io/productization-skills) tools, in `/usr/local/bin` |
