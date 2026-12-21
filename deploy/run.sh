@@ -77,7 +77,7 @@ case "${1:-start}" in
 
     log "waiting for the STT API on 127.0.0.1:${PORT}"
     for _ in $(seq 1 60); do
-      code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/v1/models" || true)"
+      code="$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/v1/models" || true)"
       if [ "${code}" != "000" ]; then
         break
       fi
@@ -90,7 +90,7 @@ case "${1:-start}" in
 
     if [ "${PRELOAD}" = "1" ]; then
       log "preloading model ${MODEL} (this can take a while on first run)"
-      if curl -sf -X POST "http://127.0.0.1:${PORT}/v1/models/${MODEL}" >/dev/null; then
+      if curl -sf --max-time 600 -X POST "http://127.0.0.1:${PORT}/v1/models/${MODEL}" >/dev/null; then
         log "model ready"
       else
         log "pre-download failed. Speaches downloads the model on the first"
