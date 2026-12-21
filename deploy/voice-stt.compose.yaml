@@ -45,9 +45,14 @@ services:
 volumes:
   stt-models: {}
 
-# Wire it into nous (Path C):
-#   podman run --rm -it \
-#     -e NOUS_VOICE_STT_URL=http://host.containers.internal:8000/v1/audio/transcriptions \
+# Wire it into nous (Path C). The port publishes on 127.0.0.1, so a nous
+# container cannot reach it by default. Use deploy/run.sh instead (shared
+# podman network), or publish on 0.0.0.0, or run both with --network=host and
+# use http://127.0.0.1:8000/v1/audio/transcriptions.
+#
+#   podman run --rm -it --network nous \
+#     -e NOUS_VOICE_STT_URL=http://nous-stt:8000/v1/audio/transcriptions \
+#     -e NOUS_VOICE_STT_MODEL=Systran/faster-whisper-base.en \
 #     --env ENMAAS_BASE_URL --env ENMAAS_API_KEY \
 #     ghcr.io/adrianriobo/nous:latest
 #
