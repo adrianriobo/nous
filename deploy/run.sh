@@ -29,6 +29,9 @@
 #   NOUS_STT_PORT      Host port on 127.0.0.1. Default: 8000
 #   NOUS_STT_PRELOAD   1 = ask speaches to download the model (default).
 #                      0 = skip the pre-download.
+#   HF_TOKEN           Hugging Face token. Only needed for gated or private
+#                      models. Public models (the default) do not need one.
+#                      Passed through to the STT pod when set. Not logged.
 #   NOUS_IMAGE         nous image for the printed command.
 #                      Default: ghcr.io/adrianriobo/nous:latest
 set -euo pipefail
@@ -40,6 +43,7 @@ NETWORK="${NOUS_STT_NETWORK:-nous}"
 NAME="${NOUS_STT_NAME:-nous-stt}"
 PORT="${NOUS_STT_PORT:-8000}"
 PRELOAD="${NOUS_STT_PRELOAD:-1}"
+HF_TOKEN="${HF_TOKEN:-}"
 NOUS_IMAGE="${NOUS_IMAGE:-ghcr.io/adrianriobo/nous:latest}"
 
 log() { printf 'run.sh: %s\n' "$*"; }
@@ -72,12 +76,17 @@ case "${1:-start}" in
       podman start "${NAME}" >/dev/null
     else
       log "starting ${NAME} from ${IMAGE}"
+      hf_args=()
+      if [ -n "${HF_TOKEN}" ]; then
+        hf_args=(-e "HF_TOKEN=${HF_TOKEN}")
+      fi
       podman run -d \
         --name "${NAME}" \
         --network "${NETWORK}" \
         -p "127.0.0.1:${PORT}:8000" \
         -v "${MODELS}:/models" \
         -e HF_HOME=/models \
+        ${hf_args[@]+"${hf_args[@]}"} \
         --restart unless-stopped \
         "${IMAGE}" \
         --host 0.0.0.0 --port 8000 >/dev/null

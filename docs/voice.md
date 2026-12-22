@@ -96,7 +96,7 @@ The fastest path is the helper script. It creates a shared podman network, start
 ./deploy/run.sh stop     # stop the pod (model volume stays)
 ```
 
-Configuration is through environment variables (`NOUS_STT_MODEL`, `NOUS_STT_PORT`, ...). See the header of `deploy/run.sh`. The script sets `HF_HOME=/models`, so the model downloads from Hugging Face into the shared `nous-stt-models` volume — once, and shared by every consumer of the service. The pre-download step only warms the cache; if it fails, the first transcription request downloads into the same volume (`NOUS_STT_PRELOAD=0` skips the warm-up).
+Configuration is through environment variables (`NOUS_STT_MODEL`, `NOUS_STT_PORT`, ...). See the header of `deploy/run.sh`. No Hugging Face token is needed for the default model (`Systran/faster-whisper-base.en` is public). For a gated or private model, export `HF_TOKEN` before `./deploy/run.sh start`; the script passes it to the STT pod and does not log it. The script sets `HF_HOME=/models`, so the model downloads from Hugging Face into the shared `nous-stt-models` volume — once, and shared by every consumer of the service. The pre-download step only warms the cache; if it fails, the first transcription request downloads into the same volume (`NOUS_STT_PRELOAD=0` skips the warm-up).
 
 A compose file is also available:
 
