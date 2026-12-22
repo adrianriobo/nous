@@ -4,9 +4,14 @@
 # One command does the full setup:
 #   1. Create the podman network (default: nous) if it does not exist.
 #   2. Pull and start the STT pod (speaches) with a persistent model volume.
+#      HF_HOME=/models is set so the Hugging Face cache lands in the volume,
+#      regardless of the image's default cache path. The model is then shared
+#      and persisted across restarts.
 #   3. Wait for the API, then ask speaches to download the model.
-#      Speaches also downloads the model on the first request, so a failed
-#      pre-download is not fatal. Set NOUS_STT_PRELOAD=0 to skip step 3.
+#      If speaches is configured to download on first use instead, the first
+#      request fills the same volume, so the download still happens once and
+#      is shared. A failed pre-download is not fatal.
+#      Set NOUS_STT_PRELOAD=0 to skip step 3.
 #   4. Print the `podman run` line to use for nous. Add your own flags to it.
 #
 # Usage:
@@ -70,6 +75,7 @@ case "${1:-start}" in
         --network "${NETWORK}" \
         -p "127.0.0.1:${PORT}:8000" \
         -v "${MODELS}:/models" \
+        -e HF_HOME=/models \
         --restart unless-stopped \
         "${IMAGE}" \
         --host 0.0.0.0 --port 8000 >/dev/null
