@@ -86,19 +86,40 @@ The helper supports `--dry-run` (print, do not inject) and `inject --file transc
 
 ## Path C — a shared STT service
 
-One STT service serves every nous container and OpenShell sandbox on the host. The model stays hot in memory and the cost is paid once. The only contract nous needs is `POST /v1/audio/transcriptions` in the OpenAI shape. Start one:
+One STT service serves every nous container and OpenShell sandbox on the host. The model stays hot in memory and the cost is paid once. The only contract nous needs is `POST /v1/audio/transcriptions` in the OpenAI shape.
+
+The fastest path is the helper script. It creates a shared podman network, starts the speaches pod with a persistent model volume, pre-downloads the model, and prints the `podman run` line for nous:
+
+```bash
+./deploy/run.sh start    # network + pod + model download
+./deploy/run.sh nous     # print the podman run line for nous again
+./deploy/run.sh stop     # stop the pod (model volume stays)
+```
+
+Configuration is through environment variables (`NOUS_STT_MODEL`, `NOUS_STT_PORT`, ...). See the header of `deploy/run.sh`. No Hugging Face token is needed for the default model (`Systran/faster-whisper-base.en` is public). For a gated or private model, export `HF_TOKEN` before `./deploy/run.sh start`; the script passes it to the STT pod and does not log it. The script sets `HF_HOME=/models`, so the model downloads from Hugging Face into the shared `nous-stt-models` volume — once, and shared by every consumer of the service. The pre-download step only warms the cache; if it fails, the first transcription request downloads into the same volume (`NOUS_STT_PRELOAD=0` skips the warm-up).
+
+A compose file is also available:
 
 ```bash
 podman compose -f deploy/voice-stt.compose.yaml up -d
 ```
 
-The compose file (`deploy/voice-stt.compose.yaml`) runs speaches, which ships the endpoint natively. A faster-whisper server works the same. Both images are starting points — pin a tag or digest for release use and verify the current CLI against the image's docs.
+Both run speaches, which ships the endpoint natively. A faster-whisper server works the same. Both images are starting points — pin a tag or digest for release use and verify the current CLI against the image's docs.
 
-Then point nous at it — nothing in nous changes:
+Then point nous at it — nothing in nous changes. Note that the script puts nous on the shared `nous` network, so it reaches the service by name:
 
 ```bash
-podman run --rm -it   -v /run/user/$(id -u)/pipewire-0:/run/pipewire/pipewire-0   -e PULSE_SERVER=unix:/run/pipewire/pipewire-0   -e NOUS_VOICE_STT_URL=http://host.containers.internal:8000/v1/audio/transcriptions   --userns=keep-id   --env ENMAAS_BASE_URL --env ENMAAS_API_KEY   ghcr.io/adrianriobo/nous:latest
+podman run --rm -it --network nous \
+  -v /run/user/$(id -u)/pipewire-0:/run/pipewire/pipewire-0 \
+  -e PULSE_SERVER=unix:/run/pipewire/pipewire-0 \
+  -e NOUS_VOICE_STT_URL=http://nous-stt:8000/v1/audio/transcriptions \
+  -e NOUS_VOICE_STT_MODEL=Systran/faster-whisper-base.en \
+  --userns=keep-id \
+  --env ENMAAS_BASE_URL --env ENMAAS_API_KEY \
+  ghcr.io/adrianriobo/nous:latest
 ```
+
+If you bind the service to `127.0.0.1` only (the compose default), a container cannot reach it. Use the script, or publish on `0.0.0.0`, or add `--network=host` to both containers and use `http://127.0.0.1:8000/...`.
 
 For one-off runs without a service, whisper-cli in the image works as in Path A (mount a model and set `NOUS_VOICE_MODEL`). Path C exists to make voice cheap and shared everywhere.
 
