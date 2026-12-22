@@ -25,6 +25,8 @@ services:
     environment:
       # Match deploy/run.sh: keep the Hugging Face cache in the shared volume.
       - HF_HOME=/models
+      # Gated or private models: uncomment and export HF_TOKEN first.
+      # - HF_TOKEN=${HF_TOKEN:?set HF_TOKEN for gated models}
     command:
       - "--host"
       - "0.0.0.0"

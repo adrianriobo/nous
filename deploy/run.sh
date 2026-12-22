@@ -76,9 +76,12 @@ case "${1:-start}" in
       podman start "${NAME}" >/dev/null
     else
       log "starting ${NAME} from ${IMAGE}"
+      # Pass the token by name only. The value never appears on the
+      # command line or in `ps`. It may still be visible in
+      # `podman inspect`; use a podman secret for high-security hosts.
       hf_args=()
       if [ -n "${HF_TOKEN}" ]; then
-        hf_args=(-e "HF_TOKEN=${HF_TOKEN}")
+        hf_args=(-e HF_TOKEN)
       fi
       podman run -d \
         --name "${NAME}" \
