@@ -66,7 +66,9 @@ case "${1:-start}" in
     fi
 
     if podman container exists "${NAME}"; then
-      log "container ${NAME} exists; starting it if needed"
+      log "container ${NAME} exists; starting it as-is"
+      log "warning: an existing container keeps its old configuration."
+      log "run '$0 stop' and then '$0 start' to apply the current settings"
       podman start "${NAME}" >/dev/null
     else
       log "starting ${NAME} from ${IMAGE}"

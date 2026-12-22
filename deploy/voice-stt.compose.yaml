@@ -22,6 +22,9 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - stt-models:/models
+    environment:
+      # Match deploy/run.sh: keep the Hugging Face cache in the shared volume.
+      - HF_HOME=/models
     command:
       - "--host"
       - "0.0.0.0"
